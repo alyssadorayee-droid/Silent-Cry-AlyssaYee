@@ -4,127 +4,398 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Silent Cry" />
-  <title>Silent Cry Monitor</title>
+  <title>Silent Cry — Acoustic Monitor</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    :root {
+      --bg: #f7f6f2;
+      --surface: #ffffff;
+      --border: #e4e2dc;
+      --text: #18181b;
+      --muted: #6b6b70;
+      --accent: #18181b;
+      --ok: #15803d;
+      --warn: #b45309;
+      --danger: #b91c1c;
+      --info: #1d4ed8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    }
+
     body {
-      background-color: #111827;
-      color: #ffffff;
+      background-color: var(--bg);
+      color: var(--text);
       min-height: 100vh;
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 20px;
-      transition: background-color 0.3s ease;
+      padding: 20px 16px 32px;
+      transition: background-color 0.25s ease;
     }
-    .tabs {
-      display: flex;
+
+    header {
       width: 100%;
-      max-width: 420px;
-      background: rgba(255, 255, 255, 0.1);
-      border-radius: 12px;
-      padding: 4px;
-      margin-bottom: 24px;
-      gap: 6px;
+      max-width: 440px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
     }
-    .tab-btn {
-      flex: 1;
-      padding: 10px 12px;
-      border: none;
-      border-radius: 9px;
-      background: transparent;
-      color: #d1d5db;
-      font-size: 15px;
+
+    .brand {
+      font-size: 16px;
       font-weight: 700;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #a1a1aa;
+    }
+
+    .dot.live {
+      background: var(--ok);
+      box-shadow: 0 0 0 4px rgba(21, 128, 61, 0.14);
+    }
+
+    .topic-tag {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+
+    /* Segmented Tabs */
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      width: 100%;
+      max-width: 440px;
+      background: #ebe9e3;
+      border-radius: 10px;
+      padding: 3px;
+      margin-bottom: 18px;
+    }
+
+    .tab-btn {
+      padding: 9px 12px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 600;
       cursor: pointer;
+      transition: all 0.15s ease;
     }
+
     .tab-btn.active {
-      background: #2563eb;
-      color: #ffffff;
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
     }
+
     .panel {
       display: none;
       width: 100%;
-      max-width: 420px;
-      flex: 1;
+      max-width: 440px;
       flex-direction: column;
+      gap: 14px;
+    }
+
+    .panel.active {
+      display: flex;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      transition: border-color 0.25s ease, background-color 0.25s ease, color 0.25s ease;
+    }
+
+    /* Alert States on Main Card */
+    .card.alert-cry {
+      background: #fef3c7;
+      border-color: #f59e0b;
+      color: #78350f;
+    }
+    .card.alert-smoke {
+      background: #fee2e2;
+      border-color: #ef4444;
+      color: #7f1d1d;
+    }
+    .card.alert-doorbell {
+      background: #dbeafe;
+      border-color: #3b82f6;
+      color: #1e3a8a;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .badge {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: #f1f0ec;
+      color: var(--muted);
+    }
+
+    .card.alert-cry .badge,
+    .card.alert-smoke .badge,
+    .card.alert-doorbell .badge {
+      background: rgba(255, 255, 255, 0.65);
+      color: inherit;
+    }
+
+    .icon-box {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: #f4f3ef;
+      display: flex;
       align-items: center;
       justify-content: center;
-      text-align: center;
+      margin-bottom: 14px;
     }
-    .panel.active { display: flex; }
-    #icon, #parentIcon { font-size: 88px; margin-bottom: 14px; }
-    #title, #parentTitle { font-size: 30px; font-weight: 800; margin-bottom: 10px; }
-    #subtext, #parentSubtext { font-size: 15px; color: #d1d5db; max-width: 400px; line-height: 1.5; margin-bottom: 22px; }
-    .meter-wrap {
+
+    .card.alert-cry .icon-box,
+    .card.alert-smoke .icon-box,
+    .card.alert-doorbell .icon-box {
+      background: rgba(255, 255, 255, 0.7);
+    }
+
+    h1 {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+    }
+
+    .desc {
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .card.alert-cry .desc,
+    .card.alert-smoke .desc,
+    .card.alert-doorbell .desc {
+      color: inherit;
+      opacity: 0.85;
+    }
+
+    /* Telemetry Strip */
+    .metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .metric-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .metric-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .metric-value {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .meter-track {
       width: 100%;
-      max-width: 320px;
-      height: 12px;
-      background: rgba(255, 255, 255, 0.15);
-      border-radius: 999px;
+      height: 6px;
+      background: #eceae4;
+      border-radius: 99px;
       overflow: hidden;
-      margin-bottom: 28px;
+      margin-top: 10px;
     }
-    #volumeBar {
+
+    .meter-fill {
       height: 100%;
       width: 0%;
-      background: #34d399;
-      transition: width 0.15s ease;
+      background: var(--text);
+      transition: width 0.12s ease;
     }
+
     .primary-btn {
-      background: #2563eb;
-      color: white;
-      border: none;
-      padding: 15px 28px;
-      font-size: 17px;
-      font-weight: 700;
-      border-radius: 14px;
-      cursor: pointer;
-      margin-bottom: 16px;
-    }
-    .primary-btn:disabled { opacity: 0.6; cursor: default; }
-    .history {
       width: 100%;
-      max-width: 380px;
-      text-align: left;
-      margin-top: 12px;
-      background: rgba(0, 0, 0, 0.25);
-      border-radius: 12px;
-      padding: 12px 14px;
+      background: var(--accent);
+      color: #ffffff;
+      border: none;
+      padding: 14px 18px;
+      font-size: 15px;
+      font-weight: 600;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
     }
-    .history-title { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: #9ca3af; margin-bottom: 8px; }
-    .history-item { font-size: 14px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
-    .history-item:last-child { border-bottom: none; }
+
+    .primary-btn:hover { opacity: 0.92; }
+    .primary-btn:disabled { opacity: 0.45; cursor: default; }
+
+    /* Parent Alert Log */
+    .log-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .log-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .clear-btn {
+      background: none;
+      border: none;
+      font-size: 12px;
+      color: var(--muted);
+      text-decoration: underline;
+      cursor: pointer;
+    }
+
+    .log-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .log-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      background: #f9f8f5;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font-size: 13px;
+    }
+
+    .log-item strong {
+      display: block;
+      font-size: 14px;
+      margin-bottom: 2px;
+    }
+
+    .log-time {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
   </style>
 </head>
 <body>
-  <div class="tabs">
-    <button id="tabSpeaker" class="tab-btn active" onclick="switchTab('speaker')">🎤 Speaker Phone</button>
-    <button id="tabParent" class="tab-btn" onclick="switchTab('parent')">📱 Parent Phone</button>
-  </div>
-
-  <!-- TAB 1: SPEAKER PHONE (ROOM AUDIO + AI MODEL) -->
-  <div id="panel-speaker" class="panel active">
-    <div id="icon">👂</div>
-    <div id="title">Speaker Mode Ready</div>
-    <div id="subtext">Place this phone near the room to listen and send alerts</div>
-    <div class="meter-wrap"><div id="volumeBar"></div></div>
-    <button id="startBtn" class="primary-btn" onclick="startMonitor()">Start Listening</button>
-  </div>
-
-  <!-- TAB 2: PARENT PHONE (LIVE NTFY ALERT RECEIVER) -->
-  <div id="panel-parent" class="panel">
-    <div id="parentIcon">📱</div>
-    <div id="parentTitle">Parent Alert View</div>
-    <div id="parentSubtext">Listening to topic: Cry-Alyssa</div>
-    <button id="connectParentBtn" class="primary-btn" onclick="connectParentStream()">Connect Live Alerts</button>
-    <div class="history">
-      <div class="history-title">Recent Alerts</div>
-      <div id="alertLog"><div class="history-item">No alerts received yet</div></div>
+  <header>
+    <div class="brand">
+      <span id="liveDot" class="dot"></span>
+      <span>Silent Cry</span>
     </div>
+    <div class="topic-tag">ntfy: Cry-Alyssa</div>
+  </header>
+
+  <div class="tabs">
+    <button id="tabSpeaker" class="tab-btn active" onclick="switchTab('speaker')">Speaker Phone</button>
+    <button id="tabParent" class="tab-btn" onclick="switchTab('parent')">Parent Phone</button>
   </div>
+
+  <!-- TAB 1: SPEAKER PHONE -->
+  <section id="panel-speaker" class="panel active">
+    <div id="speakerCard" class="card">
+      <div class="status-row">
+        <span id="speakerBadge" class="badge">Standby</span>
+        <span id="confText" class="topic-tag">—</span>
+      </div>
+      <div class="icon-box" id="speakerIcon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>
+        </svg>
+      </div>
+      <h1 id="speakerTitle">Room Monitor Ready</h1>
+      <p id="speakerDesc" class="desc">Place this device in the room to detect crying, doorbells, and smoke alarms locally.</p>
+    </div>
+
+    <div class="metrics">
+      <div class="metric-box">
+        <div class="metric-label">Sound Level</div>
+        <div id="volText" class="metric-value">0% · Quiet</div>
+        <div class="meter-track"><div id="volumeBar" class="meter-fill"></div></div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Top Detection</div>
+        <div id="topLabelText" class="metric-value">None</div>
+        <div class="metric-label" style="margin-top: 8px;">16 kHz local model</div>
+      </div>
+    </div>
+
+    <button id="startBtn" class="primary-btn" onclick="startMonitor()">Start Monitoring</button>
+  </section>
+
+  <!-- TAB 2: PARENT PHONE -->
+  <section id="panel-parent" class="panel">
+    <div id="parentCard" class="card">
+      <div class="status-row">
+        <span id="parentBadge" class="badge">Offline</span>
+        <span class="topic-tag">Live Feed</span>
+      </div>
+      <div class="icon-box">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+        </svg>
+      </div>
+      <h1 id="parentTitle">No Active Alerts</h1>
+      <p id="parentDesc" class="desc">Incoming alerts from the Speaker Phone will appear here and vibrate via ntfy.</p>
+    </div>
+
+    <button id="connectParentBtn" class="primary-btn" onclick="connectParentStream()">Connect Alert Feed</button>
+
+    <div class="card">
+      <div class="log-header">
+        <span class="log-title">Alert History</span>
+        <button class="clear-btn" onclick="clearLog()">Clear</button>
+      </div>
+      <div id="alertLog" class="log-list">
+        <div class="desc" id="emptyLog">Waiting for events...</div>
+      </div>
+    </div>
+  </section>
 
   <!-- Edge Impulse v7 WebAssembly scripts -->
   <script src="edge-impulse-standalone.js"></script>
@@ -138,37 +409,53 @@
     const WINDOW_SAMPLES = 24000; // 1.5s at 16000 Hz
 
     const ALERTS = {
-      "cry": { icon: "👶", title: "Baby Crying", bg: "#b45309", priority: "high" },
-      "smoke alarm": { icon: "🔥", title: "SMOKE ALARM DETECTED!", bg: "#dc2626", priority: "max" },
-      "doorbell": { icon: "🚪", title: "Doorbell Ringing", bg: "#1d4ed8", priority: "default" }
+      "cry": {
+        title: "Baby Crying",
+        cardClass: "alert-cry",
+        priority: "high",
+        tag: "baby"
+      },
+      "smoke alarm": {
+        title: "Smoke Alarm Detected",
+        cardClass: "alert-smoke",
+        priority: "max",
+        tag: "rotating_light,fire"
+      },
+      "doorbell": {
+        title: "Doorbell Ringing",
+        cardClass: "alert-doorbell",
+        priority: "default",
+        tag: "bell"
+      }
     };
 
-    let activeTab = "speaker";
-    let speakerBg = "#111827";
-    let parentBg = "#111827";
+    let classifier;
+    let lastLabel = "";
+    let streak = 0;
+    let lastSentTime = 0;
+    let lastSentLabel = "";
+    let holdUntil = 0;
+    let lastInference = 0;
     let parentConnected = false;
 
-    let classifier, lastLabel = "", streak = 0, lastSentTime = 0, lastSentLabel = "", holdUntil = 0, lastInference = 0;
-
     function switchTab(tab) {
-      activeTab = tab;
       document.getElementById("tabSpeaker").classList.toggle("active", tab === "speaker");
       document.getElementById("tabParent").classList.toggle("active", tab === "parent");
       document.getElementById("panel-speaker").classList.toggle("active", tab === "speaker");
       document.getElementById("panel-parent").classList.toggle("active", tab === "parent");
-      document.body.style.backgroundColor = tab === "speaker" ? speakerBg : parentBg;
 
       if (tab === "parent" && !parentConnected) {
         connectParentStream();
       }
     }
 
-    function updateSpeakerScreen(icon, title, subtext, bg) {
-      speakerBg = bg;
-      document.getElementById("icon").innerText = icon;
-      document.getElementById("title").innerText = title;
-      document.getElementById("subtext").innerText = subtext;
-      if (activeTab === "speaker") document.body.style.backgroundColor = bg;
+    function setSpeakerCard(stateClass, badge, title, desc, confText) {
+      const card = document.getElementById("speakerCard");
+      card.className = stateClass ? `card ${stateClass}` : "card";
+      document.getElementById("speakerBadge").innerText = badge;
+      document.getElementById("speakerTitle").innerText = title;
+      document.getElementById("speakerDesc").innerText = desc;
+      document.getElementById("confText").innerText = confText;
     }
 
     function getVolumeInfo(samples) {
@@ -177,11 +464,11 @@
         sumSquares += samples[i] * samples[i];
       }
       const rms = Math.sqrt(sumSquares / samples.length);
-      const level = Math.min(100, Math.round((rms / 0.25) * 100));
+      const level = Math.min(100, Math.round((rms / 0.10) * 100));
 
       let loudness = "Soft";
-      if (level >= 65) loudness = "Loud";
-      else if (level >= 30) loudness = "Moderate";
+      if (level >= 50) loudness = "Loud";
+      else if (level >= 20) loudness = "Moderate";
 
       return { level, loudness };
     }
@@ -199,9 +486,9 @@
           headers: {
             "Title": `${info.title} (${vol.loudness})`,
             "Priority": info.priority,
-            "Tags": label === "smoke alarm" ? "rotating_light,fire" : (label === "cry" ? "baby" : "bell")
+            "Tags": info.tag
           },
-          body: `${info.title} detected — Volume: ${vol.level}% (${vol.loudness})`
+          body: `${info.title} · Volume ${vol.level}% (${vol.loudness})`
         });
       } catch (err) {
         console.error("ntfy send error:", err);
@@ -209,35 +496,54 @@
     }
 
     function addParentAlert(title, message) {
-      let icon = "🔔";
-      let bg = "#1d4ed8";
+      const card = document.getElementById("parentCard");
       const lower = `${title} ${message}`.toLowerCase();
-      if (lower.includes("smoke")) { icon = "🔥"; bg = "#dc2626"; }
-      else if (lower.includes("cry")) { icon = "👶"; bg = "#b45309"; }
 
-      parentBg = bg;
-      document.getElementById("parentIcon").innerText = icon;
-      document.getElementById("parentTitle").innerText = title || "Alert Received";
-      document.getElementById("parentSubtext").innerText = message || "";
-      if (activeTab === "parent") document.body.style.backgroundColor = bg;
+      card.className = "card";
+      if (lower.includes("smoke")) card.classList.add("alert-smoke");
+      else if (lower.includes("cry")) card.classList.add("alert-cry");
+      else card.classList.add("alert-doorbell");
+
+      document.getElementById("parentBadge").innerText = "Alert";
+      document.getElementById("parentTitle").innerText = title || "Sound Detected";
+      document.getElementById("parentDesc").innerText = message || "";
+
+      const empty = document.getElementById("emptyLog");
+      if (empty) empty.remove();
 
       const log = document.getElementById("alertLog");
-      if (log.firstChild && log.firstChild.innerText === "No alerts received yet") {
-        log.innerHTML = "";
-      }
       const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-      const row = document.createElement("div");
-      row.className = "history-item";
-      row.innerText = `${timeStr} — ${icon} ${title}: ${message}`;
-      log.prepend(row);
+
+      const item = document.createElement("div");
+      item.className = "log-item";
+      item.innerHTML = `
+        <div>
+          <strong>${title}</strong>
+          <span>${message}</span>
+        </div>
+        <span class="log-time">${timeStr}</span>
+      `;
+      log.prepend(item);
+    }
+
+    function clearLog() {
+      document.getElementById("alertLog").innerHTML = `<div class="desc" id="emptyLog">Waiting for events...</div>`;
+      const card = document.getElementById("parentCard");
+      card.className = "card";
+      document.getElementById("parentBadge").innerText = parentConnected ? "Connected" : "Offline";
+      document.getElementById("parentTitle").innerText = "No Active Alerts";
+      document.getElementById("parentDesc").innerText = "Incoming alerts from the Speaker Phone will appear here and vibrate via ntfy.";
     }
 
     async function connectParentStream() {
       if (parentConnected) return;
       parentConnected = true;
+
       const btn = document.getElementById("connectParentBtn");
-      btn.innerText = "Connected (Live)";
+      btn.innerText = "Connected to Cry-Alyssa";
       btn.disabled = true;
+      document.getElementById("parentBadge").innerText = "Connected";
+      document.getElementById("liveDot").classList.add("live");
 
       try {
         const res = await fetch(`https://ntfy.sh/${NTFY_TOPIC}/json`);
@@ -266,14 +572,15 @@
         console.error("Parent stream error:", err);
         parentConnected = false;
         btn.disabled = false;
-        btn.innerText = "Reconnect Live Alerts";
+        btn.innerText = "Reconnect Alert Feed";
+        document.getElementById("parentBadge").innerText = "Disconnected";
       }
     }
 
     async function startMonitor() {
       const btn = document.getElementById("startBtn");
       btn.disabled = true;
-      btn.innerText = "Loading AI Model...";
+      btn.innerText = "Loading model...";
 
       try {
         classifier = new EdgeImpulseClassifier();
@@ -288,12 +595,15 @@
         const step = Math.max(1, Math.round(audioCtx.sampleRate / 16000));
 
         btn.style.display = "none";
-        updateSpeakerScreen("👂", "Listening...", "Room is calm", "#111827");
+        document.getElementById("liveDot").classList.add("live");
+        setSpeakerCard("", "Listening", "Room is Quiet", "Monitoring ambient audio for cries, doorbells, and alarms.", "Active");
 
         processor.onaudioprocess = (e) => {
           const raw = e.inputBuffer.getChannelData(0);
           const vol = getVolumeInfo(raw);
+
           document.getElementById("volumeBar").style.width = `${vol.level}%`;
+          document.getElementById("volText").innerText = `${vol.level}% · ${vol.loudness}`;
 
           const scaled = new Float32Array(Math.floor(raw.length / step));
           for (let i = 0, j = 0; j < scaled.length; i += step, j++) {
@@ -308,6 +618,9 @@
             lastInference = now;
             const result = classifier.classify(buffer);
             const top = result.results.reduce((a, b) => a.value > b.value ? a : b);
+            const pct = Math.round(top.value * 100);
+
+            document.getElementById("topLabelText").innerText = `${top.label} (${pct}%)`;
 
             if (top.label !== "silent" && top.value >= CONFIDENCE_THRESHOLD && ALERTS[top.label]) {
               streak = (top.label === lastLabel) ? streak + 1 : 1;
@@ -316,11 +629,12 @@
               if (streak >= REQUIRED_STREAK) {
                 const info = ALERTS[top.label];
                 holdUntil = now + 5000;
-                updateSpeakerScreen(
-                  info.icon,
-                  `${info.title} (${vol.loudness})`,
-                  `Confidence: ${Math.round(top.value * 100)}% • Volume: ${vol.level}%`,
-                  info.bg
+                setSpeakerCard(
+                  info.cardClass,
+                  "Alert Sent",
+                  `${info.title} · ${vol.loudness}`,
+                  `Sent to Parent Phone (${NTFY_TOPIC}) at ${vol.level}% volume.`,
+                  `${pct}% match`
                 );
                 sendWatchAlert(top.label, info, vol);
               }
@@ -328,11 +642,12 @@
               streak = 0;
               lastLabel = "";
               if (now > holdUntil) {
-                updateSpeakerScreen(
-                  "👂",
-                  "Listening...",
-                  `Room is calm • Volume: ${vol.level}% (${vol.loudness}) • Top: ${top.label} (${Math.round(top.value * 100)}%)`,
-                  "#111827"
+                setSpeakerCard(
+                  "",
+                  "Listening",
+                  "Room is Quiet",
+                  "Monitoring ambient audio for cries, doorbells, and alarms.",
+                  `${pct}% ${top.label}`
                 );
               }
             }
@@ -345,7 +660,7 @@
         console.error(err);
         btn.disabled = false;
         btn.innerText = "Retry Microphone";
-        updateSpeakerScreen("⚠️", "Microphone Error", err.message, "#7f1d1d");
+        setSpeakerCard("alert-smoke", "Error", "Microphone Unavailable", err.message, "Offline");
       }
     }
   </script>

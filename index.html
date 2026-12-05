@@ -251,7 +251,7 @@
       transition: width 0.12s ease;
     }
 
-    /* Subscription Box */
+    /* Subscription & Calibration Cards */
     .pair-card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -299,9 +299,11 @@
       border-radius: 8px;
       cursor: pointer;
       white-space: nowrap;
+      transition: background-color 0.15s ease;
     }
 
     .secondary-btn:hover { background: #e8e6df; }
+    .secondary-btn:disabled { opacity: 0.45; cursor: default; }
 
     .primary-btn {
       width: 100%;
@@ -418,6 +420,7 @@
       </div>
     </div>
 
+    <!-- Custom ntfy Subscription Setup -->
     <div class="pair-card">
       <div style="display: flex; justify-content: space-between; align-items: center;">
         <span class="metric-label" style="margin: 0;">Your ntfy Subscription Name</span>
@@ -427,6 +430,18 @@
         <input id="speakerTopicInput" class="pair-input" type="text" placeholder="Create topic (e.g. my-baby-room)" />
         <button id="saveTopicBtn" class="secondary-btn" onclick="saveCustomTopic()">Save</button>
         <button class="secondary-btn" onclick="regenerateRoom()">Random</button>
+      </div>
+    </div>
+
+    <!-- Personal Cry Sample Recorder -->
+    <div class="pair-card">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <span class="metric-label" style="margin: 0;">Custom Cry Sample (5s)</span>
+        <button id="downloadCryBtn" class="clear-btn" style="display: none;" onclick="downloadCustomCry()">Download WAV</button>
+      </div>
+      <div class="pair-row">
+        <div class="hint-box" style="flex-grow: 1;">Record a 5-second sample of your baby crying to export for personalized AI training.</div>
+        <button id="recordCryBtn" class="secondary-btn" onclick="recordCustomCry()">Record My Baby</button>
       </div>
     </div>
 
@@ -481,10 +496,11 @@
   <script src="run-impulse.js"></script>
 
   <script>
-    const CONFIDENCE_THRESHOLD = 0.80;
-    const REQUIRED_STREAK = 2;
+    const CRY_THRESHOLD = 0.60;        // Tuned to catch varied baby cry pitches
+    const OTHER_THRESHOLD = 0.75;      // Threshold for smoke alarm & doorbell
     const ALERT_COOLDOWN_MS = 15000;
-    const WINDOW_SAMPLES = 24000; // 1.5s at 16000 Hz
+    const WINDOW_SAMPLES = 24000;      // 1.5s at 16000 Hz
+    const MAX_RECORDING_SECONDS = 5;
 
     function sanitizeTopic(raw) {
       return raw.trim().replace(/[^a-zA-Z0-9_-]/g, "-");
@@ -586,6 +602,66 @@
       connectParentStream();
     }
 
+    // --- CUSTOM CRY RECORDING & EXPORT ---
+    let customCryAudioBlob = null;
+
+    async function recordCustomCry() {
+      const recordBtn = document.getElementById("recordCryBtn");
+      const downloadBtn = document.getElementById("downloadCryBtn");
+      const startBtn = document.getElementById("startBtn");
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mediaRecorder = new MediaRecorder(stream);
+        const audioChunks = [];
+
+        mediaRecorder.ondataavailable = (event) => {
+          if (event.data.size > 0) audioChunks.push(event.data);
+        };
+
+        mediaRecorder.onstop = () => {
+          customCryAudioBlob = new Blob(audioChunks, { type: "audio/wav" });
+          recordBtn.innerText = "Recorded ✓";
+          recordBtn.style.background = "#15803d";
+          recordBtn.style.color = "#ffffff";
+          recordBtn.disabled = false;
+          downloadBtn.style.display = "inline";
+          if (startBtn.style.display !== "none") startBtn.disabled = false;
+        };
+
+        recordBtn.innerText = "Recording (5s)...";
+        recordBtn.style.background = "#b91c1c";
+        recordBtn.style.color = "#ffffff";
+        recordBtn.disabled = true;
+        startBtn.disabled = true;
+
+        mediaRecorder.start();
+
+        setTimeout(() => {
+          mediaRecorder.stop();
+          stream.getTracks().forEach(track => track.stop());
+        }, MAX_RECORDING_SECONDS * 1000);
+      } catch (err) {
+        console.error("Recording error:", err);
+        alert("Microphone access denied or unavailable for recording.");
+        recordBtn.innerText = "Record My Baby";
+        recordBtn.style.background = "";
+        recordBtn.style.color = "";
+        recordBtn.disabled = false;
+        startBtn.disabled = false;
+      }
+    }
+
+    function downloadCustomCry() {
+      if (!customCryAudioBlob) return;
+      const url = URL.createObjectURL(customCryAudioBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `baby-cry-sample-${Date.now()}.wav`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
     const ALERTS = {
       "cry": {
         title: "Baby Crying",
@@ -608,8 +684,7 @@
     };
 
     let classifier;
-    let lastLabel = "";
-    let streak = 0;
+    let recentDetections = []; // Rolling memory of last 3 windows
     let lastSentTime = 0;
     let lastSentLabel = "";
     let holdUntil = 0;
@@ -778,6 +853,7 @@
         const step = Math.max(1, Math.round(audioCtx.sampleRate / 16000));
 
         btn.style.display = "none";
+        document.getElementById("recordCryBtn").disabled = true;
         document.getElementById("liveDot").classList.add("live");
         setSpeakerCard("", "Listening", "Room is Quiet", "Monitoring ambient audio for cries, doorbells, and alarms.", "Active");
 
@@ -805,34 +881,34 @@
 
             document.getElementById("topLabelText").innerText = `${top.label} (${pct}%)`;
 
-            if (top.label !== "silent" && top.value >= CONFIDENCE_THRESHOLD && ALERTS[top.label]) {
-              streak = (top.label === lastLabel) ? streak + 1 : 1;
-              lastLabel = top.label;
+            const threshold = (top.label === "cry") ? CRY_THRESHOLD : OTHER_THRESHOLD;
+            const isMatch = top.label !== "silent" && top.value >= threshold && ALERTS[top.label];
 
-              if (streak >= REQUIRED_STREAK) {
-                const info = ALERTS[top.label];
-                holdUntil = now + 5000;
-                setSpeakerCard(
-                  info.cardClass,
-                  "Alert Sent",
-                  `${info.title} · ${vol.loudness}`,
-                  `Sent to ${NTFY_TOPIC} at ${vol.level}% volume.`,
-                  `${pct}% match`
-                );
-                sendWatchAlert(top.label, info, vol);
-              }
-            } else {
-              streak = 0;
-              lastLabel = "";
-              if (now > holdUntil) {
-                setSpeakerCard(
-                  "",
-                  "Listening",
-                  "Room is Quiet",
-                  "Monitoring ambient audio for cries, doorbells, and alarms.",
-                  `${pct}% ${top.label}`
-                );
-              }
+            // Rolling 2-of-3 window filter so breaths between cries don't reset alerts
+            recentDetections.push(isMatch ? top.label : "none");
+            if (recentDetections.length > 3) recentDetections.shift();
+
+            const matchCount = recentDetections.filter(item => item === top.label).length;
+
+            if (isMatch && matchCount >= 2) {
+              const info = ALERTS[top.label];
+              holdUntil = now + 5000;
+              setSpeakerCard(
+                info.cardClass,
+                "Alert Sent",
+                `${info.title} · ${vol.loudness}`,
+                `Sent to ${NTFY_TOPIC} at ${vol.level}% volume.`,
+                `${pct}% match`
+              );
+              sendWatchAlert(top.label, info, vol);
+            } else if (now > holdUntil) {
+              setSpeakerCard(
+                "",
+                "Listening",
+                "Room is Quiet",
+                "Monitoring ambient audio for cries, doorbells, and alarms.",
+                `${pct}% ${top.label}`
+              );
             }
           }
         };
@@ -843,6 +919,7 @@
         console.error(err);
         btn.disabled = false;
         btn.innerText = "Retry Microphone";
+        document.getElementById("recordCryBtn").disabled = false;
         setSpeakerCard("alert-smoke", "Error", "Microphone Unavailable", err.message, "Offline");
       }
     }
@@ -853,4 +930,4 @@
     }
   </script>
 </body>
-</html>
+</html>vv

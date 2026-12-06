@@ -398,4 +398,471 @@
         <span id="confText" class="topic-tag">—</span>
       </div>
       <div class="icon-box" id="speakerIcon">
-        <svg width="20" height="20"
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>
+        </svg>
+      </div>
+      <h1 id="speakerTitle">Room Monitor Ready</h1>
+      <p id="speakerDesc" class="desc">Place this device in the room to detect crying, doorbells, and smoke alarms locally.</p>
+    </div>
+
+    <div class="metrics">
+      <div class="metric-box">
+        <div class="metric-label">Sound Level</div>
+        <div id="volText" class="metric-value">0% · Quiet</div>
+        <div class="meter-track"><div id="volumeBar" class="meter-fill"></div></div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Top Detection</div>
+        <div id="topLabelText" class="metric-value">None</div>
+        <div class="metric-label" style="margin-top: 8px;">16 kHz local model</div>
+      </div>
+    </div>
+
+    <!-- Custom ntfy Subscription Setup -->
+    <div class="pair-card">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <span class="metric-label" style="margin: 0;">Your ntfy Subscription Name</span>
+        <button id="copyLinkBtn" class="clear-btn" onclick="copyPairLink()">Copy Pair Link</button>
+      </div>
+      <div class="pair-row">
+        <input id="speakerTopicInput" class="pair-input" type="text" placeholder="Create topic (e.g. my-baby-room)" />
+        <button id="saveTopicBtn" class="secondary-btn" onclick="saveCustomTopic()">Save</button>
+        <button class="secondary-btn" onclick="regenerateRoom()">Random</button>
+      </div>
+    </div>
+
+    <button id="startBtn" class="primary-btn" onclick="startMonitor()">Start Monitoring</button>
+  </section>
+
+  <!-- TAB 2: PARENT PHONE -->
+  <section id="panel-parent" class="panel">
+    <div id="parentCard" class="card">
+      <div class="status-row">
+        <span id="parentBadge" class="badge">Offline</span>
+        <span class="topic-tag">Lock-Screen Ready</span>
+      </div>
+      <div class="icon-box">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+        </svg>
+      </div>
+      <h1 id="parentTitle">No Active Alerts</h1>
+      <p id="parentDesc" class="desc">Enter your ntfy subscription name below for live in-app alerts and lock-screen vibrations.</p>
+    </div>
+
+    <div class="pair-card">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <span class="metric-label" style="margin: 0;">ntfy Subscription Name</span>
+        <button id="copyTopicBtn" class="clear-btn" onclick="copyTopicName()">Copy Name</button>
+      </div>
+      <div class="pair-row">
+        <input id="parentRoomInput" class="pair-input" type="text" placeholder="Enter your topic name" />
+        <button class="secondary-btn" onclick="applyRoomInput()">Pair</button>
+      </div>
+      <div class="hint-box">
+        <strong>For Lock-Screen Notifications:</strong> Open the free <strong>ntfy</strong> app on this phone, tap <strong>+</strong>, and subscribe to <strong id="hintTopicName">—</strong> so alerts vibrate even when your screen is locked.
+      </div>
+    </div>
+
+    <button id="connectParentBtn" class="primary-btn" onclick="connectParentStream()">Connect Alert Feed</button>
+
+    <div class="card">
+      <div class="log-header">
+        <span class="log-title">Alert History</span>
+        <button class="clear-btn" onclick="clearLog()">Clear</button>
+      </div>
+      <div id="alertLog" class="log-list">
+        <div class="desc" id="emptyLog">Waiting for events...</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Edge Impulse v7 WebAssembly scripts -->
+  <script src="edge-impulse-standalone.js"></script>
+  <script src="run-impulse.js"></script>
+
+  <script>
+    const CRY_THRESHOLD = 0.55;        // Catches varied baby cry pitches
+    const DOORBELL_THRESHOLD = 0.75;   // Doorbell threshold
+    const SMOKE_THRESHOLD = 0.92;      // Strict threshold so high-pitched cries don't false-trigger smoke alarm
+    const ALERT_COOLDOWN_MS = 15000;
+    const WINDOW_SAMPLES = 24000;      // 1.5s at 16000 Hz
+
+    function sanitizeTopic(raw) {
+      return raw.trim().replace(/[^a-zA-Z0-9_-]/g, "-");
+    }
+
+    function createRandomRoomCode() {
+      const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+      const array = new Uint8Array(10);
+      crypto.getRandomValues(array);
+      let code = "sc-";
+      for (let i = 0; i < array.length; i++) {
+        code += chars[array[i] % chars.length];
+      }
+      return code;
+    }
+
+    function initRoomCode() {
+      const params = new URLSearchParams(window.location.search);
+      const urlRoom = params.get("room");
+      if (urlRoom && sanitizeTopic(urlRoom).length >= 3) {
+        const clean = sanitizeTopic(urlRoom);
+        localStorage.setItem("silent_cry_room", clean);
+        return { code: clean, fromLink: true };
+      }
+      let saved = localStorage.getItem("silent_cry_room");
+      if (!saved) {
+        saved = createRandomRoomCode();
+        localStorage.setItem("silent_cry_room", saved);
+      }
+      return { code: saved, fromLink: false };
+    }
+
+    const roomState = initRoomCode();
+    let NTFY_TOPIC = roomState.code;
+
+    function updateRoomUI() {
+      document.getElementById("headerTopic").innerText = `ntfy: ${NTFY_TOPIC}`;
+      document.getElementById("speakerTopicInput").value = NTFY_TOPIC;
+      document.getElementById("parentRoomInput").value = NTFY_TOPIC;
+      document.getElementById("hintTopicName").innerText = NTFY_TOPIC;
+    }
+
+    function saveCustomTopic() {
+      const input = document.getElementById("speakerTopicInput");
+      const clean = sanitizeTopic(input.value);
+      if (clean.length < 3) {
+        alert("Please enter at least 3 letters or numbers for your ntfy subscription.");
+        return;
+      }
+      NTFY_TOPIC = clean;
+      localStorage.setItem("silent_cry_room", NTFY_TOPIC);
+      updateRoomUI();
+
+      const btn = document.getElementById("saveTopicBtn");
+      btn.innerText = "Saved!";
+      setTimeout(() => { btn.innerText = "Save"; }, 1800);
+    }
+
+    function regenerateRoom() {
+      NTFY_TOPIC = createRandomRoomCode();
+      localStorage.setItem("silent_cry_room", NTFY_TOPIC);
+      updateRoomUI();
+    }
+
+    async function copyTopicName() {
+      const btn = document.getElementById("copyTopicBtn");
+      try {
+        await navigator.clipboard.writeText(NTFY_TOPIC);
+        btn.innerText = "Copied!";
+        setTimeout(() => { btn.innerText = "Copy Name"; }, 2000);
+      } catch (_) {
+        prompt("Copy this subscription name into the ntfy app:", NTFY_TOPIC);
+      }
+    }
+
+    async function copyPairLink() {
+      const baseUrl = window.location.origin + window.location.pathname;
+      const pairUrl = `${baseUrl}?room=${encodeURIComponent(NTFY_TOPIC)}`;
+      const btn = document.getElementById("copyLinkBtn");
+      try {
+        await navigator.clipboard.writeText(pairUrl);
+        btn.innerText = "Link Copied!";
+        setTimeout(() => { btn.innerText = "Copy Pair Link"; }, 2000);
+      } catch (_) {
+        prompt("Copy this link for the Parent Phone:", pairUrl);
+      }
+    }
+
+    function applyRoomInput() {
+      const clean = sanitizeTopic(document.getElementById("parentRoomInput").value);
+      if (clean.length < 3) return;
+      NTFY_TOPIC = clean;
+      localStorage.setItem("silent_cry_room", NTFY_TOPIC);
+      updateRoomUI();
+      if (streamAbortController) {
+        streamAbortController.abort();
+      }
+      parentConnected = false;
+      connectParentStream();
+    }
+
+    const ALERTS = {
+      "cry": {
+        title: "Baby Crying",
+        cardClass: "alert-cry",
+        priority: "high",
+        tag: "baby"
+      },
+      "smoke alarm": {
+        title: "Smoke Alarm Detected",
+        cardClass: "alert-smoke",
+        priority: "max",
+        tag: "rotating_light,fire"
+      },
+      "doorbell": {
+        title: "Doorbell Ringing",
+        cardClass: "alert-doorbell",
+        priority: "default",
+        tag: "bell"
+      }
+    };
+
+    let classifier;
+    let recentDetections = [];
+    let lastSentTime = 0;
+    let lastSentLabel = "";
+    let holdUntil = 0;
+    let lastInference = 0;
+    let parentConnected = false;
+    let streamAbortController = null;
+
+    function switchTab(tab) {
+      document.getElementById("tabSpeaker").classList.toggle("active", tab === "speaker");
+      document.getElementById("tabParent").classList.toggle("active", tab === "parent");
+      document.getElementById("panel-speaker").classList.toggle("active", tab === "speaker");
+      document.getElementById("panel-parent").classList.toggle("active", tab === "parent");
+
+      if (tab === "parent" && !parentConnected) {
+        connectParentStream();
+      }
+    }
+
+    function setSpeakerCard(stateClass, badge, title, desc, confText) {
+      const card = document.getElementById("speakerCard");
+      card.className = stateClass ? `card ${stateClass}` : "card";
+      document.getElementById("speakerBadge").innerText = badge;
+      document.getElementById("speakerTitle").innerText = title;
+      document.getElementById("speakerDesc").innerText = desc;
+      document.getElementById("confText").innerText = confText;
+    }
+
+    function getVolumeInfo(samples) {
+      let sumSquares = 0;
+      for (let i = 0; i < samples.length; i++) {
+        sumSquares += samples[i] * samples[i];
+      }
+      const rms = Math.sqrt(sumSquares / samples.length);
+      const level = Math.min(100, Math.round((rms / 0.10) * 100));
+
+      let loudness = "Soft";
+      if (level >= 50) loudness = "Loud";
+      else if (level >= 20) loudness = "Moderate";
+
+      return { level, loudness };
+    }
+
+    async function sendWatchAlert(label, info, vol) {
+      const now = Date.now();
+      if (label === lastSentLabel && now - lastSentTime < ALERT_COOLDOWN_MS) return;
+
+      lastSentTime = now;
+      lastSentLabel = label;
+
+      try {
+        await fetch(`https://ntfy.sh/${NTFY_TOPIC}`, {
+          method: "POST",
+          headers: {
+            "Title": `${info.title} (${vol.loudness})`,
+            "Priority": info.priority,
+            "Tags": info.tag
+          },
+          body: `${info.title} · Volume ${vol.level}% (${vol.loudness})`
+        });
+      } catch (err) {
+        console.error("ntfy send error:", err);
+      }
+    }
+
+    function addParentAlert(title, message) {
+      const card = document.getElementById("parentCard");
+      const lower = `${title} ${message}`.toLowerCase();
+
+      card.className = "card";
+      if (lower.includes("smoke")) card.classList.add("alert-smoke");
+      else if (lower.includes("cry")) card.classList.add("alert-cry");
+      else card.classList.add("alert-doorbell");
+
+      document.getElementById("parentBadge").innerText = "Alert";
+      document.getElementById("parentTitle").innerText = title || "Sound Detected";
+      document.getElementById("parentDesc").innerText = message || "";
+
+      const empty = document.getElementById("emptyLog");
+      if (empty) empty.remove();
+
+      const log = document.getElementById("alertLog");
+      const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+      const item = document.createElement("div");
+      item.className = "log-item";
+      item.innerHTML = `
+        <div>
+          <strong>${title}</strong>
+          <span>${message}</span>
+        </div>
+        <span class="log-time">${timeStr}</span>
+      `;
+      log.prepend(item);
+    }
+
+    function clearLog() {
+      document.getElementById("alertLog").innerHTML = `<div class="desc" id="emptyLog">Waiting for events...</div>`;
+      const card = document.getElementById("parentCard");
+      card.className = "card";
+      document.getElementById("parentBadge").innerText = parentConnected ? "Connected" : "Offline";
+      document.getElementById("parentTitle").innerText = "No Active Alerts";
+      document.getElementById("parentDesc").innerText = "Enter your ntfy subscription name below for live in-app alerts and lock-screen vibrations.";
+    }
+
+    async function connectParentStream() {
+      if (parentConnected) return;
+      parentConnected = true;
+      streamAbortController = new AbortController();
+
+      const btn = document.getElementById("connectParentBtn");
+      btn.innerText = `Connected (${NTFY_TOPIC})`;
+      btn.disabled = true;
+      document.getElementById("parentBadge").innerText = "Connected";
+      document.getElementById("liveDot").classList.add("live");
+
+      try {
+        const res = await fetch(`https://ntfy.sh/${NTFY_TOPIC}/json`, {
+          signal: streamAbortController.signal
+        });
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let partial = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          partial += decoder.decode(value, { stream: true });
+          const lines = partial.split("\n");
+          partial = lines.pop();
+
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            try {
+              const data = JSON.parse(line);
+              if (data.event === "message") {
+                addParentAlert(data.title || "Alert", data.message || "");
+              }
+            } catch (_) {}
+          }
+        }
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        console.error("Parent stream error:", err);
+        parentConnected = false;
+        btn.disabled = false;
+        btn.innerText = "Reconnect Alert Feed";
+        document.getElementById("parentBadge").innerText = "Disconnected";
+      }
+    }
+
+    async function startMonitor() {
+      const btn = document.getElementById("startBtn");
+      btn.disabled = true;
+      btn.innerText = "Loading model...";
+
+      try {
+        classifier = new EdgeImpulseClassifier();
+        await classifier.init();
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          }
+        });
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+        const source = audioCtx.createMediaStreamSource(stream);
+        const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+
+        const buffer = new Float32Array(WINDOW_SAMPLES);
+        const step = Math.max(1, Math.round(audioCtx.sampleRate / 16000));
+
+        btn.style.display = "none";
+        document.getElementById("liveDot").classList.add("live");
+        setSpeakerCard("", "Listening", "Room is Quiet", "Monitoring ambient audio for cries, doorbells, and alarms.", "Active");
+
+        processor.onaudioprocess = (e) => {
+          const raw = e.inputBuffer.getChannelData(0);
+          const vol = getVolumeInfo(raw);
+
+          document.getElementById("volumeBar").style.width = `${vol.level}%`;
+          document.getElementById("volText").innerText = `${vol.level}% · ${vol.loudness}`;
+
+          const scaled = new Float32Array(Math.floor(raw.length / step));
+          for (let i = 0, j = 0; j < scaled.length; i += step, j++) {
+            scaled[j] = raw[i] * 32768;
+          }
+
+          buffer.set(buffer.subarray(scaled.length));
+          buffer.set(scaled, buffer.length - scaled.length);
+
+          const now = Date.now();
+          if (now - lastInference >= 500) {
+            lastInference = now;
+            const result = classifier.classify(buffer);
+            const top = result.results.reduce((a, b) => a.value > b.value ? a : b);
+            const pct = Math.round(top.value * 100);
+
+            document.getElementById("topLabelText").innerText = `${top.label} (${pct}%)`;
+
+            let threshold = DOORBELL_THRESHOLD;
+            if (top.label === "cry") threshold = CRY_THRESHOLD;
+            else if (top.label === "smoke alarm") threshold = SMOKE_THRESHOLD;
+
+            const isMatch = top.label !== "silent" && top.value >= threshold && ALERTS[top.label];
+
+            recentDetections.push(isMatch ? top.label : "none");
+            if (recentDetections.length > 3) recentDetections.shift();
+
+            const matchCount = recentDetections.filter(item => item === top.label).length;
+            const requiredMatches = (top.label === "smoke alarm") ? 3 : 2;
+
+            if (isMatch && matchCount >= requiredMatches) {
+              const info = ALERTS[top.label];
+              holdUntil = now + 5000;
+              setSpeakerCard(
+                info.cardClass,
+                "Alert Sent",
+                `${info.title} · ${vol.loudness}`,
+                `Sent to ${NTFY_TOPIC} at ${vol.level}% volume.`,
+                `${pct}% match`
+              );
+              sendWatchAlert(top.label, info, vol);
+            } else if (now > holdUntil) {
+              setSpeakerCard(
+                "",
+                "Listening",
+                "Room is Quiet",
+                "Monitoring ambient audio for cries, doorbells, and alarms.",
+                `${pct}% ${top.label}`
+              );
+            }
+          }
+        };
+
+        source.connect(processor);
+        processor.connect(audioCtx.destination);
+      } catch (err) {
+        console.error(err);
+        btn.disabled = false;
+        btn.innerText = "Retry Microphone";
+        setSpeakerCard("alert-smoke", "Error", "Microphone Unavailable", err.message, "Offline");
+      }
+    }
+
+    updateRoomUI();
+    if (roomState.fromLink) {
+      switchTab("parent");
+    }
+  </script>
+</body>
+</html>

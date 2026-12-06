@@ -935,7 +935,7 @@
             if (recentDetections.length > 4) recentDetections.shift();
             const cryCount = recentDetections.reduce((a, b) => a + b, 0);
 
-            if (isCry && cryCount >= 3) {
+            if (isCry && cryCount >= 2) {
               if (cryEpisodeStart === 0) {
                 cryEpisodeStart = now;
                 episodeCount += 1;

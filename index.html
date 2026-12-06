@@ -496,8 +496,9 @@
   <script src="run-impulse.js"></script>
 
   <script>
-    const CRY_THRESHOLD = 0.60;        // Tuned to catch varied baby cry pitches
-    const OTHER_THRESHOLD = 0.75;      // Threshold for smoke alarm & doorbell
+    const CRY_THRESHOLD = 0.55;        // Catches varied baby cry pitches
+    const DOORBELL_THRESHOLD = 0.75;   // Doorbell threshold
+    const SMOKE_THRESHOLD = 0.92;      // Strict threshold so high-pitched cries don't false-trigger smoke alarm
     const ALERT_COOLDOWN_MS = 15000;
     const WINDOW_SAMPLES = 24000;      // 1.5s at 16000 Hz
     const MAX_RECORDING_SECONDS = 5;
@@ -611,7 +612,13 @@
       const startBtn = document.getElementById("startBtn");
 
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          }
+        });
         const mediaRecorder = new MediaRecorder(stream);
         const audioChunks = [];
 
@@ -844,7 +851,14 @@
         classifier = new EdgeImpulseClassifier();
         await classifier.init();
 
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        // Raw audio constraints preserve lower throat frequencies of cries
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          }
+        });
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
         const source = audioCtx.createMediaStreamSource(stream);
         const processor = audioCtx.createScriptProcessor(4096, 1, 1);
@@ -881,16 +895,19 @@
 
             document.getElementById("topLabelText").innerText = `${top.label} (${pct}%)`;
 
-            const threshold = (top.label === "cry") ? CRY_THRESHOLD : OTHER_THRESHOLD;
+            let threshold = DOORBELL_THRESHOLD;
+            if (top.label === "cry") threshold = CRY_THRESHOLD;
+            else if (top.label === "smoke alarm") threshold = SMOKE_THRESHOLD;
+
             const isMatch = top.label !== "silent" && top.value >= threshold && ALERTS[top.label];
 
-            // Rolling 2-of-3 window filter so breaths between cries don't reset alerts
             recentDetections.push(isMatch ? top.label : "none");
             if (recentDetections.length > 3) recentDetections.shift();
 
             const matchCount = recentDetections.filter(item => item === top.label).length;
+            const requiredMatches = (top.label === "smoke alarm") ? 3 : 2;
 
-            if (isMatch && matchCount >= 2) {
+            if (isMatch && matchCount >= requiredMatches) {
               const info = ALERTS[top.label];
               holdUntil = now + 5000;
               setSpeakerCard(
@@ -930,4 +947,4 @@
     }
   </script>
 </body>
-</html>vv
+</html>

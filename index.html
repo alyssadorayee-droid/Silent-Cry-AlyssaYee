@@ -932,7 +932,7 @@
                           top.value >= CRY_THRESHOLD;
 
             recentDetections.push(isCry ? 1 : 0);
-            if (recentDetections.length > 4) recentDetections.shift();
+            if (recentDetections.length > 2) recentDetections.shift();
             const cryCount = recentDetections.reduce((a, b) => a + b, 0);
 
             if (isCry && cryCount >= 2) {

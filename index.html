@@ -2,988 +2,466 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="Silent Cry" />
-  <link rel="apple-touch-icon" href="icon.png" />
-  <title>Silent Cry — Baby Cry Monitor</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Silent Cry AI — On-Device Infant Cry Alert</title>
   <style>
     :root {
-      --bg: #f7f6f2;
-      --surface: #ffffff;
-      --border: #e4e2dc;
-      --text: #18181b;
-      --muted: #6b6b70;
-      --accent: #18181b;
-      --ok: #15803d;
-      --warn: #b45309;
-      --danger: #b91c1c;
+      --bg: #f4f6fa;
+      --navy: #0b192c;
+      --slate: #475569;
+      --card: #ffffff;
+      --pink: #fbe8ee;
+      --pink-accent: #d83b77;
+      --mint: #e4f5ea;
+      --mint-accent: #2e8b57;
+      --peach: #fcece0;
+      --peach-accent: #eb7228;
+      --amber: #f59e0b;
+      --lavender: #eef2fa;
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
-    }
-
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body {
-      background-color: var(--bg);
-      color: var(--text);
+      margin: 0;
+      background: var(--bg);
+      color: var(--navy);
       min-height: 100vh;
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 20px 16px 32px;
-      transition: background-color 0.2s ease;
+      padding: 16px;
+      transition: background-color 0.25s ease;
     }
 
-    @keyframes screenFlash {
-      0%, 100% { background-color: #f7f6f2; }
-      50% { background-color: #fbbf24; }
+    /* Full-screen visual states */
+    body.alert-flash {
+      animation: amberFlash 0.8s infinite alternate;
+    }
+    @keyframes amberFlash {
+      from { background-color: #fef3c7; }
+      to { background-color: #f59e0b; }
     }
 
-    body.flashing {
-      animation: screenFlash 0.55s ease-in-out 7;
+    body.on-the-way-state {
+      background-color: #dcfce7;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 8px 24px rgba(11, 25, 44, 0.06);
     }
 
     header {
-      width: 100%;
-      max-width: 440px;
       display: flex;
-      align-items: center;
       justify-content: space-between;
-      margin-bottom: 16px;
-    }
-
-    .brand {
-      font-size: 16px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      display: flex;
       align-items: center;
-      gap: 8px;
+      margin-bottom: 14px;
+    }
+    header h1 {
+      font-size: 1.35rem;
+      margin: 0;
+      color: var(--navy);
+    }
+    .badge {
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--lavender);
+      color: var(--navy);
     }
 
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #a1a1aa;
-    }
-
-    .dot.live {
-      background: var(--ok);
-      box-shadow: 0 0 0 4px rgba(21, 128, 61, 0.14);
-    }
-
-    .topic-tag {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px;
-      color: var(--muted);
-      background: var(--surface);
-      border: 1px solid var(--border);
-      padding: 4px 8px;
-      border-radius: 6px;
-    }
-
+    /* Mode Tabs */
     .tabs {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      width: 100%;
-      max-width: 440px;
-      background: #ebe9e3;
-      border-radius: 10px;
-      padding: 3px;
-      margin-bottom: 18px;
-    }
-
-    .tab-btn {
-      padding: 9px 12px;
-      border: none;
-      border-radius: 8px;
-      background: transparent;
-      color: var(--muted);
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-
-    .tab-btn.active {
-      background: var(--surface);
-      color: var(--text);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-    }
-
-    .panel {
-      display: none;
-      width: 100%;
-      max-width: 440px;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    .panel.active {
-      display: flex;
-    }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
+      gap: 8px;
+      background: var(--bg);
+      padding: 6px;
       border-radius: 14px;
-      padding: 20px;
-      transition: border-color 0.25s ease, background-color 0.25s ease, color 0.25s ease;
+      margin-bottom: 16px;
     }
-
-    .card.alert-cry {
-      background: #fef3c7;
-      border-color: #f59e0b;
-      color: #78350f;
-    }
-
-    .card.alert-ack {
-      background: #dcfce7;
-      border-color: #22c55e;
-      color: #14532d;
-    }
-
-    .card.alert-error {
-      background: #fee2e2;
-      border-color: #ef4444;
-      color: #7f1d1d;
-    }
-
-    .status-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 14px;
-    }
-
-    .badge {
-      font-size: 12px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      padding: 4px 9px;
-      border-radius: 6px;
-      background: #f1f0ec;
-      color: var(--muted);
-    }
-
-    .card.alert-cry .badge,
-    .card.alert-ack .badge,
-    .card.alert-error .badge {
-      background: rgba(255, 255, 255, 0.65);
-      color: inherit;
-    }
-
-    .icon-box {
-      width: 40px;
-      height: 40px;
+    .tab-btn {
+      border: none;
+      padding: 10px;
       border-radius: 10px;
-      background: #f4f3ef;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      background: transparent;
+      color: var(--slate);
+      transition: all 0.2s;
+    }
+    .tab-btn.active {
+      background: var(--navy);
+      color: #fff;
+    }
+
+    /* Topic Input */
+    .field-group {
       margin-bottom: 14px;
     }
-
-    .card.alert-cry .icon-box,
-    .card.alert-ack .icon-box,
-    .card.alert-error .icon-box {
-      background: rgba(255, 255, 255, 0.7);
-    }
-
-    h1 {
-      font-size: 24px;
+    .field-group label {
+      display: block;
+      font-size: 0.8rem;
       font-weight: 700;
-      letter-spacing: -0.02em;
-      margin-bottom: 6px;
+      margin-bottom: 5px;
+      color: var(--slate);
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+    }
+    input[type="text"], input[type="range"] {
+      width: 100%;
+    }
+    input[type="text"] {
+      padding: 10px 12px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 0.95rem;
     }
 
-    .desc {
-      font-size: 14px;
-      color: var(--muted);
-      line-height: 1.45;
+    /* Status Banner */
+    .status-banner {
+      border-radius: 16px;
+      padding: 18px;
+      text-align: center;
+      margin-bottom: 16px;
+      background: var(--lavender);
+      transition: all 0.25s ease;
+    }
+    .status-banner.listening { background: var(--lavender); }
+    .status-banner.cry {
+      background: var(--peach);
+      border: 2px solid var(--peach-accent);
+    }
+    .status-banner.green {
+      background: var(--mint);
+      border: 2px solid var(--mint-accent);
+    }
+    .status-title {
+      font-size: 1.25rem;
+      font-weight: 800;
+      margin: 0 0 6px 0;
+    }
+    .status-sub {
+      font-size: 0.9rem;
+      color: var(--slate);
+      margin: 0;
     }
 
-    .card.alert-cry .desc,
-    .card.alert-ack .desc,
-    .card.alert-error .desc {
-      color: inherit;
-      opacity: 0.85;
+    /* Buttons */
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      padding: 13px 16px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--navy); color: #fff; }
+    .btn-stop { background: #dc2626; color: #fff; }
+    .btn-ack {
+      background: var(--mint-accent);
+      color: #fff;
+      font-size: 1.15rem;
+      padding: 16px;
+      margin-top: 12px;
+      box-shadow: 0 6px 16px rgba(46, 139, 87, 0.3);
+    }
+    .btn-secondary {
+      background: var(--bg);
+      color: var(--navy);
+      font-size: 0.85rem;
+      padding: 9px 12px;
+      border: 1px solid #cbd5e1;
     }
 
-    .metrics {
+    /* Meters & Sliders */
+    .metrics-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
+      margin: 14px 0;
     }
-
     .metric-box {
-      background: var(--surface);
-      border: 1px solid var(--border);
+      background: var(--bg);
       border-radius: 12px;
-      padding: 14px 16px;
+      padding: 12px;
+    }
+    .metric-label {
+      font-size: 0.75rem;
+      color: var(--slate);
+      font-weight: 600;
+    }
+    .metric-val {
+      font-size: 1.15rem;
+      font-weight: 800;
+      margin-top: 2px;
+    }
+    .bar-track {
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--navy);
+      transition: width 0.12s linear;
     }
 
-    .metric-label {
-      font-size: 12px;
-      color: var(--muted);
+    .slider-card {
+      background: var(--bg);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      font-weight: 700;
       margin-bottom: 4px;
     }
 
-    .metric-value {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 18px;
-      font-weight: 700;
-    }
-
-    .meter-track {
-      width: 100%;
-      height: 6px;
-      background: #eceae4;
-      border-radius: 99px;
-      overflow: hidden;
-      margin-top: 10px;
-    }
-
-    .meter-fill {
-      height: 100%;
-      width: 0%;
-      background: var(--text);
-      transition: width 0.12s ease;
-    }
-
-    .pair-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
-    }
-
-    .pair-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .pair-input {
-      width: 100%;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 13px;
-      padding: 8px 10px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: #f9f8f5;
-      color: var(--text);
-    }
-
-    .slider {
-      width: 100%;
-      accent-color: var(--accent);
-      cursor: pointer;
-    }
-
-    .hint-box {
-      font-size: 12px;
-      color: var(--muted);
-      background: #f9f8f5;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 9px 11px;
-      line-height: 1.45;
-    }
-
-    .secondary-btn {
-      background: #f1f0ec;
-      color: var(--text);
-      border: 1px solid var(--border);
-      padding: 8px 11px;
-      font-size: 12px;
-      font-weight: 600;
-      border-radius: 8px;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background-color 0.15s ease;
-    }
-
-    .secondary-btn:hover { background: #e8e6df; }
-    .secondary-btn:disabled { opacity: 0.45; cursor: default; }
-
-    .primary-btn {
-      width: 100%;
-      background: var(--accent);
-      color: #ffffff;
-      border: none;
-      padding: 14px 18px;
-      font-size: 15px;
-      font-weight: 600;
-      border-radius: 10px;
-      cursor: pointer;
-      transition: opacity 0.15s ease;
-    }
-
-    .primary-btn:hover { opacity: 0.92; }
-    .primary-btn:disabled { opacity: 0.45; cursor: default; }
-
-    .ack-btn {
-      width: 100%;
-      background: #15803d;
-      color: #ffffff;
-      border: none;
-      padding: 12px 16px;
-      font-size: 14px;
-      font-weight: 600;
-      border-radius: 9px;
-      cursor: pointer;
+    .hidden { display: none !important; }
+    .footer-note {
       margin-top: 12px;
-      display: none;
-    }
-
-    .ack-btn.show {
-      display: block;
-    }
-
-    .log-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 10px;
-    }
-
-    .log-title {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--muted);
-    }
-
-    .clear-btn {
-      background: none;
-      border: none;
-      font-size: 12px;
-      color: var(--muted);
-      text-decoration: underline;
-      cursor: pointer;
-    }
-
-    .log-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .log-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 10px;
-      padding: 10px 12px;
-      background: #f9f8f5;
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      font-size: 13px;
-    }
-
-    .log-item strong {
-      display: block;
-      font-size: 14px;
-      margin-bottom: 2px;
-    }
-
-    .log-time {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11px;
-      color: var(--muted);
-      white-space: nowrap;
+      font-size: 0.78rem;
+      color: var(--slate);
+      text-align: center;
     }
   </style>
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <span id="liveDot" class="dot"></span>
-      <span>Silent Cry</span>
-    </div>
-    <div id="headerTopic" class="topic-tag">ntfy: —</div>
-  </header>
+  <div class="container">
+    <header>
+      <h1>Silent Cry AI</h1>
+      <span class="badge">Local TinyML • Privacy First</span>
+    </header>
 
-  <div class="tabs">
-    <button id="tabSpeaker" class="tab-btn active" onclick="switchTab('speaker')">Speaker Phone</button>
-    <button id="tabParent" class="tab-btn" onclick="switchTab('parent')">Parent Phone</button>
+    <!-- Role Selector -->
+    <div class="tabs">
+      <button id="tabNursery" class="tab-btn active" onclick="switchMode('nursery')">Nursery Phone (Mic)</button>
+      <button id="tabParent" class="tab-btn" onclick="switchMode('parent')">Parent Phone (Alerts)</button>
+    </div>
+
+    <!-- Shared ntfy Channel -->
+    <div class="field-group">
+      <label for="topicInput">Private Alert Channel (ntfy Topic)</label>
+      <div class="row">
+        <input type="text" id="topicInput" value="silent-cry-demo-2027" placeholder="Enter unique topic name" />
+        <button class="btn btn-secondary" style="width:auto;" onclick="connectNtfyStream()">Connect</button>
+      </div>
+    </div>
+
+    <!-- ==================== NURSERY MODE ==================== -->
+    <div id="nurseryView">
+      <div id="nurseryBanner" class="status-banner listening">
+        <p id="nurseryStatusTitle" class="status-title">Ready to Monitor</p>
+        <p id="nurseryStatusSub" class="status-sub">Audio stays 100% on this device. No audio is uploaded.</p>
+      </div>
+
+      <button id="toggleMicBtn" class="btn btn-primary" onclick="toggleMonitoring()">Start Nursery Listening</button>
+
+      <div class="metrics-grid">
+        <div class="metric-box">
+          <div class="metric-label">Cry Confidence</div>
+          <div id="confVal" class="metric-val">0%</div>
+          <div class="bar-track"><div id="confBar" class="bar-fill"></div></div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Room Volume (RMS)</div>
+          <div id="rmsVal" class="metric-val">0.000 (Quiet)</div>
+          <div class="bar-track"><div id="rmsBar" class="bar-fill"></div></div>
+        </div>
+      </div>
+
+      <!-- Sensitivity Controls (Tuned for Soft & Medium Volumes) -->
+      <div class="slider-card">
+        <div class="slider-header">
+          <span>Required Cry Confidence</span>
+          <span id="confThreshLabel">62%</span>
+        </div>
+        <input type="range" id="confThreshSlider" min="45" max="90" value="62"
+               oninput="CONFIDENCE_THRESHOLD = this.value / 100; document.getElementById('confThreshLabel').textContent = this.value + '%';" />
+
+        <div class="slider-header" style="margin-top:10px;">
+          <span>Min Volume Gate (Low = Detects Soft Cries)</span>
+          <span id="volThreshLabel">0.005</span>
+        </div>
+        <input type="range" id="volThreshSlider" min="1" max="30" value="5"
+               oninput="MIN_VOLUME_RMS = this.value / 1000; document.getElementById('volThreshLabel').textContent = MIN_VOLUME_RMS.toFixed(3);" />
+
+        <div class="slider-header" style="margin-top:10px;">
+          <span>"I'm On My Way" Snooze / Grace Window</span>
+          <span id="graceLabel">60s</span>
+        </div>
+        <input type="range" id="graceSlider" min="20" max="120" step="10" value="60"
+               oninput="ACK_GRACE_MS = this.value * 1000; document.getElementById('graceLabel').textContent = this.value + 's';" />
+      </div>
+
+      <div class="row">
+        <button class="btn btn-secondary" onclick="simulateCryDetection()">Test Cry Trigger</button>
+        <button class="btn btn-secondary" onclick="resetGracePeriod()">Reset Snooze</button>
+      </div>
+    </div>
+
+    <!-- ==================== PARENT MODE ==================== -->
+    <div id="parentView" class="hidden">
+      <div id="parentBanner" class="status-banner listening">
+        <p id="parentStatusTitle" class="status-title">All Quiet in Nursery</p>
+        <p id="parentStatusSub" class="status-sub">Listening for instant push alerts from Nursery Phone...</p>
+      </div>
+
+      <!-- One-Tap Reply Button (Visible when cry alert arrives) -->
+      <button id="onMyWayBtn" class="btn btn-ack hidden" onclick="sendImOnMyWay()">
+        I'm On My Way
+      </button>
+
+      <div class="metrics-grid">
+        <div class="metric-box">
+          <div class="metric-label">Last Alert Urgency</div>
+          <div id="parentUrgencyVal" class="metric-val">—</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Snooze / Grace Timer</div>
+          <div id="parentGraceVal" class="metric-val">Inactive</div>
+        </div>
+      </div>
+
+      <button class="btn btn-secondary" onclick="resetGracePeriod()">Clear Snooze / Reset Screen</button>
+    </div>
+
+    <div class="footer-note" id="connectionLog">Not connected to ntfy stream yet.</div>
   </div>
 
-  <!-- TAB 1: SPEAKER PHONE -->
-  <section id="panel-speaker" class="panel active">
-    <div id="speakerCard" class="card">
-      <div class="status-row">
-        <span id="speakerBadge" class="badge">Standby</span>
-        <span id="confText" class="topic-tag">—</span>
-      </div>
-      <div class="icon-box" id="speakerIcon">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
-          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>
-        </svg>
-      </div>
-      <h1 id="speakerTitle">Nursery Monitor Ready</h1>
-      <p id="speakerDesc" class="desc">Place this device in the nursery to detect baby crying and gauge urgency locally.</p>
-    </div>
-
-    <div class="metrics">
-      <div class="metric-box">
-        <div class="metric-label">Cry Volume & Urgency</div>
-        <div id="volText" class="metric-value">0% · Soft</div>
-        <div class="meter-track"><div id="volumeBar" class="meter-fill"></div></div>
-      </div>
-      <div class="metric-box">
-        <div class="metric-label">Top Detection</div>
-        <div id="topLabelText" class="metric-value">None</div>
-        <div id="episodeStat" class="metric-label" style="margin-top: 8px;">Episodes: 0 · 00:00</div>
-      </div>
-    </div>
-
-    <div class="pair-card">
-      <div style="display: flex; justify-content: space-between; align-items: center;">
-        <span class="metric-label" style="margin: 0;">Required Cry Confidence</span>
-        <span id="threshVal" class="topic-tag">75%</span>
-      </div>
-      <input id="threshSlider" class="slider" type="range" min="50" max="95" value="75" oninput="updateThreshold(this.value)" />
-      <div class="metric-label" style="margin: 0;">Slide higher (80–90%) to ignore talking; lower (60–70%) for distant cries.</div>
-    </div>
-
-    <div class="pair-card">
-      <div style="display: flex; justify-content: space-between; align-items: center;">
-        <span class="metric-label" style="margin: 0;">Your ntfy Subscription Name</span>
-        <button id="copyLinkBtn" class="clear-btn" onclick="copyPairLink()">Copy Pair Link</button>
-      </div>
-      <div class="pair-row">
-        <input id="speakerTopicInput" class="pair-input" type="text" placeholder="Create topic (e.g. my-baby-room)" />
-        <button id="saveTopicBtn" class="secondary-btn" onclick="saveCustomTopic()">Save</button>
-        <button class="secondary-btn" onclick="regenerateRoom()">Random</button>
-      </div>
-    </div>
-
-    <button id="startBtn" class="primary-btn" onclick="startMonitor()">Start Monitoring</button>
-  </section>
-
-  <!-- TAB 2: PARENT PHONE -->
-  <section id="panel-parent" class="panel">
-    <div id="parentCard" class="card">
-      <div class="status-row">
-        <span id="parentBadge" class="badge">Offline</span>
-        <button class="secondary-btn" onclick="triggerVisualAlert(true)">Test Flash & Vibrate</button>
-      </div>
-      <div class="icon-box">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-        </svg>
-      </div>
-      <h1 id="parentTitle">No Active Alerts</h1>
-      <p id="parentDesc" class="desc">Enter your ntfy subscription name below for live in-app alerts, visual flashes, and vibrations.</p>
-      <button id="ackBtn" class="ack-btn" onclick="sendAcknowledge()">I'm On My Way (Notify Nursery)</button>
-    </div>
-
-    <div class="pair-card">
-      <div style="display: flex; justify-content: space-between; align-items: center;">
-        <span class="metric-label" style="margin: 0;">ntfy Subscription Name</span>
-        <button id="copyTopicBtn" class="clear-btn" onclick="copyTopicName()">Copy Name</button>
-      </div>
-      <div class="pair-row">
-        <input id="parentRoomInput" class="pair-input" type="text" placeholder="Enter your topic name" />
-        <button class="secondary-btn" onclick="applyRoomInput()">Pair</button>
-      </div>
-      <div class="hint-box">
-        <strong>For Lock-Screen Notifications:</strong> Open the free <strong>ntfy</strong> app on this phone, tap <strong>+</strong>, and subscribe to <strong id="hintTopicName">—</strong> so alerts vibrate even when your screen is locked.
-      </div>
-    </div>
-
-    <button id="connectParentBtn" class="primary-btn" onclick="connectParentStream()">Connect Alert Feed</button>
-
-    <div class="card">
-      <div class="log-header">
-        <span class="log-title">Alert History</span>
-        <button class="clear-btn" onclick="clearLog()">Clear</button>
-      </div>
-      <div id="alertLog" class="log-list">
-        <div class="desc" id="emptyLog">Waiting for events...</div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Edge Impulse WebAssembly scripts -->
-  <script src="edge-impulse-standalone.js"></script>
-  <script src="run-impulse.js"></script>
+  <!-- Optional: Include your Edge Impulse WASM scripts here when deploying -->
+  <!-- <script src="edge-impulse-standalone.js"></script> -->
+  <!-- <script src="run-impulse.js"></script> -->
 
   <script>
-    let CRY_THRESHOLD = 0.55;
-    const MIN_TRIGGER_VOLUME = 3;
-    const ALERT_COOLDOWN_MS = 15000;
-    const WINDOW_SAMPLES = 24000;
+    // =========================================================================
+    // 1. CONFIGURATION & STATE
+    // =========================================================================
+    let CONFIDENCE_THRESHOLD = 0.62;   // 62% works reliably at normal room distance
+    let MIN_VOLUME_RMS = 0.005;        // Low gate so soft/medium volume cries pass
+    let ACK_GRACE_MS = 60 * 1000;      // 60s pause after pressing "I'm On My Way"
+    const ALERT_COOLDOWN_MS = 15000;   // 15s cooldown between repeated unacknowledged alerts
 
-    function updateThreshold(val) {
-      CRY_THRESHOLD = Number(val) / 100;
-      document.getElementById("threshVal").innerText = `${val}%`;
+    let currentMode = "nursery";
+    let isMonitoring = false;
+    let audioCtx = null;
+    let micStream = null;
+    let processorNode = null;
+    let ntfyEventSource = null;
+    let classifier = null;
+
+    // Detection & Acknowledgment State
+    let detectionWindow = [];          // 2-of-4 sliding window
+    let ackGraceUntil = 0;             // Timestamp until which new cry alerts are suppressed
+    let lastAlertSentAt = 0;
+    let isCryActive = false;
+    let graceInterval = null;
+
+    // 16 kHz 1-second ring buffer (16,000 samples)
+    const SAMPLE_RATE = 16000;
+    let audioRingBuffer = new Float32Array(SAMPLE_RATE);
+
+    // =========================================================================
+    // 2. MODE SWITCHING & NTFY REAL-TIME STREAM
+    // =========================================================================
+    function switchMode(mode) {
+      currentMode = mode;
+      document.getElementById("tabNursery").classList.toggle("active", mode === "nursery");
+      document.getElementById("tabParent").classList.toggle("active", mode === "parent");
+      document.getElementById("nurseryView").classList.toggle("hidden", mode !== "nursery");
+      document.getElementById("parentView").classList.toggle("hidden", mode !== "parent");
+      connectNtfyStream();
     }
 
-    function sanitizeTopic(raw) {
-      return raw.trim().replace(/[^a-zA-Z0-9_-]/g, "-");
+    function getTopic() {
+      return document.getElementById("topicInput").value.trim() || "silent-cry-demo-2027";
     }
 
-    function createRandomRoomCode() {
-      const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
-      const array = new Uint8Array(10);
-      crypto.getRandomValues(array);
-      let code = "sc-";
-      for (let i = 0; i < array.length; i++) {
-        code += chars[array[i] % chars.length];
-      }
-      return code;
-    }
-
-    function initRoomCode() {
-      const params = new URLSearchParams(window.location.search);
-      const urlRoom = params.get("room");
-      if (urlRoom && sanitizeTopic(urlRoom).length >= 3) {
-        const clean = sanitizeTopic(urlRoom);
-        localStorage.setItem("silent_cry_room", clean);
-        return { code: clean, fromLink: true };
-      }
-      let saved = localStorage.getItem("silent_cry_room");
-      if (!saved) {
-        saved = createRandomRoomCode();
-        localStorage.setItem("silent_cry_room", saved);
-      }
-      return { code: saved, fromLink: false };
-    }
-
-    const roomState = initRoomCode();
-    let NTFY_TOPIC = roomState.code;
-
-    function updateRoomUI() {
-      document.getElementById("headerTopic").innerText = `ntfy: ${NTFY_TOPIC}`;
-      document.getElementById("speakerTopicInput").value = NTFY_TOPIC;
-      document.getElementById("parentRoomInput").value = NTFY_TOPIC;
-      document.getElementById("hintTopicName").innerText = NTFY_TOPIC;
-    }
-
-    function saveCustomTopic() {
-      const input = document.getElementById("speakerTopicInput");
-      const clean = sanitizeTopic(input.value);
-      if (clean.length < 3) {
-        alert("Please enter at least 3 letters or numbers for your ntfy subscription.");
-        return;
-      }
-      NTFY_TOPIC = clean;
-      localStorage.setItem("silent_cry_room", NTFY_TOPIC);
-      updateRoomUI();
-
-      const btn = document.getElementById("saveTopicBtn");
-      btn.innerText = "Saved!";
-      setTimeout(() => { btn.innerText = "Save"; }, 1800);
-    }
-
-    function regenerateRoom() {
-      NTFY_TOPIC = createRandomRoomCode();
-      localStorage.setItem("silent_cry_room", NTFY_TOPIC);
-      updateRoomUI();
-    }
-
-    async function copyTopicName() {
-      const btn = document.getElementById("copyTopicBtn");
-      try {
-        await navigator.clipboard.writeText(NTFY_TOPIC);
-        btn.innerText = "Copied!";
-        setTimeout(() => { btn.innerText = "Copy Name"; }, 2000);
-      } catch (_) {
-        prompt("Copy this subscription name into the ntfy app:", NTFY_TOPIC);
-      }
-    }
-
-    async function copyPairLink() {
-      const baseUrl = window.location.origin + window.location.pathname;
-      const pairUrl = `${baseUrl}?room=${encodeURIComponent(NTFY_TOPIC)}`;
-      const btn = document.getElementById("copyLinkBtn");
-      try {
-        await navigator.clipboard.writeText(pairUrl);
-        btn.innerText = "Link Copied!";
-        setTimeout(() => { btn.innerText = "Copy Pair Link"; }, 2000);
-      } catch (_) {
-        prompt("Copy this link for the Parent Phone:", pairUrl);
-      }
-    }
-
-    function applyRoomInput() {
-      const clean = sanitizeTopic(document.getElementById("parentRoomInput").value);
-      if (clean.length < 3) return;
-      NTFY_TOPIC = clean;
-      localStorage.setItem("silent_cry_room", NTFY_TOPIC);
-      updateRoomUI();
-      if (streamAbortController) {
-        streamAbortController.abort();
-      }
-      parentConnected = false;
-      connectParentStream();
-    }
-
-    let classifier;
-    let recentDetections = [];
-    let lastSentTime = 0;
-    let holdUntil = 0;
-    let lastInference = 0;
-    let parentConnected = false;
-    let streamAbortController = null;
-    let activeTab = "speaker";
-
-    // Session & episode duration tracking
-    let monitorStartTime = 0;
-    let episodeCount = 0;
-    let cryEpisodeStart = 0;
-    let escalatedSent = false;
-    let parentAckUntil = 0;
-
-    function formatElapsed(ms) {
-      const totalSec = Math.max(0, Math.floor(ms / 1000));
-      const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
-      const secs = String(totalSec % 60).padStart(2, "0");
-      return `${mins}:${secs}`;
-    }
-
-    function switchTab(tab) {
-      activeTab = tab;
-      document.getElementById("tabSpeaker").classList.toggle("active", tab === "speaker");
-      document.getElementById("tabParent").classList.toggle("active", tab === "parent");
-      document.getElementById("panel-speaker").classList.toggle("active", tab === "speaker");
-      document.getElementById("panel-parent").classList.toggle("active", tab === "parent");
-
-      if (tab === "parent" && !parentConnected) {
-        connectParentStream();
-      }
-    }
-
-    function setSpeakerCard(stateClass, badge, title, desc, confText) {
-      const card = document.getElementById("speakerCard");
-      card.className = stateClass ? `card ${stateClass}` : "card";
-      document.getElementById("speakerBadge").innerText = badge;
-      document.getElementById("speakerTitle").innerText = title;
-      document.getElementById("speakerDesc").innerText = desc;
-      document.getElementById("confText").innerText = confText;
-    }
-
-    function getVolumeInfo(samples) {
-      let sumSquares = 0;
-      for (let i = 0; i < samples.length; i++) {
-        sumSquares += samples[i] * samples[i];
-      }
-      const rms = Math.sqrt(sumSquares / samples.length);
-      const level = Math.min(100, Math.round((rms / 0.10) * 100));
-
-      let loudness = "Soft";
-      let urgency = "Low Urgency";
-      let priority = "default";
-
-      if (level >= 50) {
-        loudness = "Loud";
-        urgency = "High Urgency";
-        priority = "max";
-      } else if (level >= 20) {
-        loudness = "Moderate";
-        urgency = "Medium Urgency";
-        priority = "high";
+    function connectNtfyStream() {
+      const topic = getTopic();
+      if (ntfyEventSource) {
+        ntfyEventSource.close();
       }
 
-      return { level, loudness, urgency, priority };
+      const url = `https://ntfy.sh/${encodeURIComponent(topic)}/sse`;
+      ntfyEventSource = new EventSource(url);
+      document.getElementById("connectionLog").textContent = `Connected to ntfy channel: ${topic}`;
+
+      ntfyEventSource.onmessage = (event) => {
+        try {
+          const envelope = JSON.parse(event.data);
+          if (!envelope.message) return;
+
+          const payload = JSON.parse(envelope.message);
+          handleIncomingNtfyPayload(payload);
+        } catch (err) {
+          // Ignore non-JSON keepalive or plain text pings
+        }
+      };
+
+      ntfyEventSource.onerror = () => {
+        document.getElementById("connectionLog").textContent = "Reconnecting to ntfy stream...";
+      };
     }
 
-    async function sendWatchAlert(vol, durationSec, isEscalation) {
+    // =========================================================================
+    // 3. HANDLING INCOMING NTFY MESSAGES (RACE-CONDITION SAFE)
+    // =========================================================================
+    function handleIncomingNtfyPayload(payload) {
       const now = Date.now();
-      if (!isEscalation && now - lastSentTime < ALERT_COOLDOWN_MS) return;
 
-      lastSentTime = now;
-      const title = isEscalation
-        ? `Escalated: Crying for ${durationSec}s`
-        : `Baby Crying (${vol.loudness} · ${vol.urgency})`;
-      const body = isEscalation
-        ? `Continuous crying for ${durationSec}s · Volume ${vol.level}% (${vol.loudness})`
-        : `Baby Crying · Volume ${vol.level}% (${vol.loudness} — ${vol.urgency})`;
+      // CASE A: Caregiver pressed "I'm On My Way"
+      if (payload.type === "ACK_ON_THE_WAY") {
+        const graceDuration = payload.graceMs || ACK_GRACE_MS;
+        ackGraceUntil = Math.max(ackGraceUntil, now + graceDuration);
 
-      try {
-        await fetch(`https://ntfy.sh/${NTFY_TOPIC}`, {
-          method: "POST",
-          headers: {
-            "Title": title,
-            "Priority": isEscalation ? "max" : vol.priority,
-            "Tags": isEscalation ? "rotating_light,baby" : "baby"
-          },
-          body
-        });
-      } catch (err) {
-        console.error("ntfy send error:", err);
-      }
-    }
+        // Immediately clear any active cry state and reset sliding windows
+        isCryActive = false;
+        detectionWindow = [];
 
-    function triggerVisualAlert(isDemoTest) {
-      document.body.classList.remove("flashing");
-      void document.body.offsetWidth;
-      document.body.classList.add("flashing");
-
-      if ("vibrate" in navigator) {
-        navigator.vibrate([400, 200, 400, 200, 600]);
-      }
-
-      if (isDemoTest) {
-        addParentAlert("Test Visual Alert", "Full-screen flash & vibration check for deaf/hard-of-hearing accessibility.");
-      }
-    }
-
-    async function sendAcknowledge() {
-      const btn = document.getElementById("ackBtn");
-      btn.innerText = "Sent Confirmation!";
-      btn.disabled = true;
-
-      try {
-        await fetch(`https://ntfy.sh/${NTFY_TOPIC}`, {
-          method: "POST",
-          headers: {
-            "Title": "Parent On The Way",
-            "Priority": "default",
-            "Tags": "white_check_mark"
-          },
-          body: "Parent acknowledged alert and is heading to the nursery."
-        });
-      } catch (err) {
-        console.error("Ack error:", err);
-      }
-
-      setTimeout(() => {
-        btn.classList.remove("show");
-        btn.disabled = false;
-        btn.innerText = "I'm On My Way (Notify Nursery)";
-      }, 2000);
-    }
-
-    function addParentAlert(title, message) {
-      const lower = `${title} ${message}`.toLowerCase();
-
-      // If this is the parent's own "On The Way" confirmation, update Speaker card if listening
-      if (lower.includes("parent on the way")) {
-        parentAckUntil = Date.now() + 8000;
-        if (activeTab === "speaker") {
-          setSpeakerCard(
-            "alert-ack",
-            "Acknowledged",
-            "Parent Is On The Way",
-            "Parent confirmed the alert and is heading to the nursery.",
-            "Confirmed"
-          );
-        }
+        stopParentAlertEffects();
+        showNurseryOnTheWayState();
+        showParentOnTheWayState();
+        startGraceCountdownUI();
         return;
       }
 
-      const card = document.getElementById("parentCard");
-      card.className = "card alert-cry";
-
-      document.getElementById("parentBadge").innerText = "Alert";
-      document.getElementById("parentTitle").innerText = title || "Baby Crying";
-      document.getElementById("parentDesc").innerText = message || "";
-      document.getElementById("ackBtn").classList.add("show");
-
-      triggerVisualAlert(false);
-
-      const empty = document.getElementById("emptyLog");
-      if (empty) empty.remove();
-
-      const log = document.getElementById("alertLog");
-      const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-
-      const item = document.createElement("div");
-      item.className = "log-item";
-      item.innerHTML = `
-        <div>
-          <strong>${title}</strong>
-          <span>${message}</span>
-        </div>
-        <span class="log-time">${timeStr}</span>
-      `;
-      log.prepend(item);
-    }
-
-    function clearLog() {
-      document.getElementById("alertLog").innerHTML = `<div class="desc" id="emptyLog">Waiting for events...</div>`;
-      const card = document.getElementById("parentCard");
-      card.className = "card";
-      document.getElementById("ackBtn").classList.remove("show");
-      document.getElementById("parentBadge").innerText = parentConnected ? "Connected" : "Offline";
-      document.getElementById("parentTitle").innerText = "No Active Alerts";
-      document.getElementById("parentDesc").innerText = "Enter your ntfy subscription name below for live in-app alerts, visual flashes, and vibrations.";
-    }
-
-    async function connectParentStream() {
-      if (parentConnected) return;
-      parentConnected = true;
-      streamAbortController = new AbortController();
-
-      const btn = document.getElementById("connectParentBtn");
-      btn.innerText = `Connected (${NTFY_TOPIC})`;
-      btn.disabled = true;
-      document.getElementById("parentBadge").innerText = "Connected";
-      document.getElementById("liveDot").classList.add("live");
-
-      try {
-        const res = await fetch(`https://ntfy.sh/${NTFY_TOPIC}/json`, {
-          signal: streamAbortController.signal
-        });
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let partial = "";
-
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          partial += decoder.decode(value, { stream: true });
-          const lines = partial.split("\n");
-          partial = lines.pop();
-
-          for (const line of lines) {
-            if (!line.trim()) continue;
-            try {
-              const data = JSON.parse(line);
-              if (data.event === "message") {
-                addParentAlert(data.title || "Baby Crying", data.message || "");
-              }
-            } catch (_) {}
-          }
+      // CASE B: Nursery detected a cry
+      if (payload.type === "CRY_ALERT") {
+        // CRITICAL FIX: If caregiver already pressed "I'm On My Way", ignore ongoing/delayed cry alerts
+        if (now < ackGraceUntil) {
+          console.log("Ignored cry alert because 'I'm On My Way' grace period is active.");
+          return;
         }
-      } catch (err) {
-        if (err.name === "AbortError") return;
-        console.error("Parent stream error:", err);
-        parentConnected = false;
-        btn.disabled = false;
-        btn.innerText = "Reconnect Alert Feed";
-        document.getElementById("parentBadge").innerText = "Disconnected";
+
+        if (currentMode === "parent") {
+          triggerParentCryAlert(payload.urgency || "Moderate", payload.confidence || 0.85);
+        }
       }
     }
 
-    async function startMonitor() {
-      const btn = document.getElementById("startBtn");
-      btn.disabled = true;
-      btn.innerText = "Loading model...";
-
-      try {
-        classifier = new EdgeImpulseClassifier();
-        await classifier.init();
-
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: false,
-            noiseSuppression: false,
-            autoGainControl: false
-          }
-        });
-        const audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
-        const source = audioCtx.createMediaStreamSource(stream);
-        const processor = audioCtx.createScriptProcessor(4096, 1, 1);
-
-        const buffer = new Float32Array(WINDOW_SAMPLES);
-        const step = Math.max(1, Math.round(audioCtx.sampleRate / 16000));
-
-        monitorStartTime = Date.now();
-        btn.style.display = "none";
-        document.getElementById("liveDot").classList.add("live");
-        setSpeakerCard("", "Listening", "Room is Quiet", "Monitoring ambient audio for baby cries.", "Active");
-
-        // Also listen for parent "On My Way" acknowledgments in the background
-        if (!parentConnected) connectParentStream();
-
-        processor.onaudioprocess = (e) => {
-          const raw = e.inputBuffer.getChannelData(0);
-          const vol = getVolumeInfo(raw);
-
-          document.getElementById("volumeBar").style.width = `${vol.level}%`;
-          document.getElementById("volText").innerText = `${vol.level}% · ${vol.loudness}`;
-
-          const scaled = new Float32Array(Math.floor(raw.length / step));
-          for (let i = 0, j = 0; j < scaled.length; i += step, j++) {
-            scaled[j] = raw[i] * 32768;
-          }
-
-          buffer.set(buffer.subarray(scaled.length));
-          buffer.set(scaled, buffer.length - scaled.length);
-
-          const now = Date.now();
-          if (now - lastInference >= 500) {
-            lastInference = now;
-            document.getElementById("episodeStat").innerText = `Episodes: ${episodeCount} · ${formatElapsed(now - monitorStartTime)}`;
-
-            const result = classifier.classify(buffer);
-            const top = result.results.reduce((a, b) => a.value > b.value ? a : b);
-            const pct = Math.round(top.value * 100);
-
-            document.getElementById("topLabelText").innerText = `${top.label} (${pct}%)`;
-
-            const isCry = vol.level >= MIN_TRIGGER_VOLUME &&
-                          top.label.toLowerCase().includes("cry") &&
-                          top.value >= CRY_THRESHOLD;
-
-            recentDetections.push(isCry ? 1 : 0);
-            if (recentDetections.length > 4) recentDetections.shift();
-            const cryCount = recentDetections.reduce((a, b) => a + b, 0);
-
-            if (isCry && cryCount >= 2) {
-              if (cryEpisodeStart === 0) {
-                cryEpisodeStart = now;
-                episodeCount += 1;
-                escalatedSent = false;
-              }
-              const durationSec = Math.max(1, Math.round((now - cryEpisodeStart) / 1000));
-              const isEscalation = durationSec >= 30 && !escalatedSent;
-              if (isEscalation) escalatedSent = true;
-
-              holdUntil = now + 5000;
-              setSpeakerCard(
-                "alert-cry",
-                durationSec >= 30 ? "Escalated" : "Alert Sent",
-                `Baby Crying · ${vol.loudness} (${durationSec}s)`,
-                `${vol.urgency} — sent to ${NTFY_TOPIC} at ${vol.level}% volume.`,
-                `${pct}% match`
-              );
-              sendWatchAlert(vol, durationSec, isEscalation);
-            } else if (now > holdUntil) {
-              cryEpisodeStart = 0;
-              escalatedSent = false;
-              if (now > parentAckUntil) {
-                setSpeakerCard(
-                  "",
-                  "Listening",
-                  "Room is Quiet",
-                  "Monitoring ambient audio for baby cries.",
-                  `${pct}% ${top.label}`
-                );
-              }
-            }
-          }
-        };
-
-        source.connect(processor);
-        processor.connect(audioCtx.destination);
-      } catch (err) {
-        console.error(err);
-        btn.disabled = false;
-        btn.innerText = "Retry Microphone";
-        setSpeakerCard("alert-error", "Error", "Microphone Unavailable", err.message, "Offline");
-      }
-    }
-
-    updateRoomUI();
-    if (roomState.fromLink) {
-      switchTab("parent");
-    }
-  </script>
-</body>
-</html>
+    // =========================================================================
+    // 4. PARENT PHONE: PRESSING "I'M ON MY WAY"
+    // =========================================================================
+    async function sendImOnMyWay() {
+      const now = Date.now();
+      ackGraceUntil = now + ACK_GRACE_MS;
+      isCryActive =

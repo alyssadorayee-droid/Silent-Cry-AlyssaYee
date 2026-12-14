@@ -470,7 +470,7 @@
       <div class="pair-row">
         <input id="speakerTopicInput" class="pair-input" type="text" placeholder="Create topic (e.g. my-baby-room)" />
         <button type="button" id="saveTopicBtn" class="secondary-btn" onclick="saveCustomTopic()">Save</button>
-        <button type="button" class="secondary-btn" onclick="regenerateRoom()">Random</button>
+        <button type="button" id="regenerateBtn" class="secondary-btn" onclick="regenerateRoom()">Random</button>
       </div>
     </div>
 
@@ -528,7 +528,8 @@
   <script>
     let CRY_THRESHOLD = 0.55;
     const MIN_TRIGGER_VOLUME = 2;
-    const ALERT_COOLDOWN_MS = 18000;
+    const ALERT_COOLDOWN_MS = 35000; // Initial 3-burst at 0s, next burst at 30s escalation
+    const EPISODE_GAP_MS = 10000;    // Allow up to 10s breathing pause without resetting 30s timer
     const ACK_GRACE_MS = 60000;
     const WINDOW_SAMPLES = 24000;
 
@@ -671,6 +672,7 @@
     let monitorStartTime = 0;
     let episodeCount = 0;
     let cryEpisodeStart = 0;
+    let lastCryDetectedTime = 0;
     let escalatedSent = false;
     let ackGraceUntil = 0;
 
@@ -712,17 +714,18 @@
         sumSquares += samples[i] * samples[i];
       }
       const rms = Math.sqrt(sumSquares / samples.length);
-      const level = Math.min(100, Math.round((rms / 0.045) * 100));
+      // Boosted sensitivity so normal-to-loud room cries easily reach High Urgency
+      const level = Math.min(100, Math.round((rms / 0.022) * 100));
 
       let loudness = "Soft";
       let urgency = "Low Urgency";
       let priority = "default";
 
-      if (level >= 55) {
+      if (level >= 32) {
         loudness = "Loud";
         urgency = "High Urgency";
         priority = "max";
-      } else if (level >= 22) {
+      } else if (level >= 12) {
         loudness = "Moderate";
         urgency = "Medium Urgency";
         priority = "high";
@@ -818,6 +821,7 @@
       clearAlertBurst();
       recentDetections = [];
       cryEpisodeStart = 0;
+      lastCryDetectedTime = 0;
       escalatedSent = false;
       holdUntil = 0;
 
@@ -1051,6 +1055,7 @@
             if (now < ackGraceUntil) {
               recentDetections = [];
               cryEpisodeStart = 0;
+              lastCryDetectedTime = 0;
               escalatedSent = false;
               const secsLeft = Math.ceil((ackGraceUntil - now) / 1000);
               setSpeakerCard(
@@ -1079,6 +1084,7 @@
             const cryCount = recentDetections.reduce((a, b) => a + b, 0);
 
             if (isCry && cryCount >= 2) {
+              lastCryDetectedTime = now;
               if (cryEpisodeStart === 0) {
                 cryEpisodeStart = now;
                 episodeCount += 1;
@@ -1097,16 +1103,21 @@
                 `${pct}% match`
               );
               sendWatchAlert(vol, durationSec, isEscalation);
-            } else if (now > holdUntil) {
-              cryEpisodeStart = 0;
-              escalatedSent = false;
-              setSpeakerCard(
-                "",
-                "Listening",
-                "Room is Quiet",
-                "Monitoring ambient audio for baby cries.",
-                `${pct}% ${top.label}`
-              );
+            } else {
+              // Keep 30s timer alive across up to 10s of breathing pauses
+              if (cryEpisodeStart !== 0 && now - lastCryDetectedTime > EPISODE_GAP_MS) {
+                cryEpisodeStart = 0;
+                escalatedSent = false;
+              }
+              if (now > holdUntil) {
+                setSpeakerCard(
+                  "",
+                  "Listening",
+                  "Room is Quiet",
+                  "Monitoring ambient audio for baby cries.",
+                  `${pct}% ${top.label}`
+                );
+              }
             }
           }
         };

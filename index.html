@@ -504,7 +504,7 @@
         <button type="button" class="secondary-btn" onclick="applyRoomInput()">Pair</button>
       </div>
       <div class="hint-box">
-        <strong>For Lock-Screen Notifications:</strong> Open the free <strong>ntfy</strong> app on this phone, tap <strong>+</strong>, and subscribe to <strong id="hintTopicName">—</strong> so alerts vibrate even when your screen is locked.
+        <strong>Tip for Maximum Vibration:</strong> Turn your phone volume up to 100% and place it on a hard table. Incoming alerts trigger 4 heavy sub-bass speaker pulses + screen flashes even if iOS blocks background banners.
       </div>
     </div>
 
@@ -594,7 +594,6 @@
       document.getElementById("headerTopic").innerText = `ntfy: ${NTFY_TOPIC}`;
       document.getElementById("speakerTopicInput").value = NTFY_TOPIC;
       document.getElementById("parentRoomInput").value = NTFY_TOPIC;
-      document.getElementById("hintTopicName").innerText = NTFY_TOPIC;
     }
 
     function saveCustomTopic() {
@@ -644,6 +643,7 @@
     }
 
     function applyRoomInput() {
+      unlockAlertAudio();
       const clean = sanitizeTopic(document.getElementById("parentRoomInput").value);
       if (clean.length < 3) return;
       NTFY_TOPIC = clean;
@@ -676,6 +676,74 @@
     let escalatedSent = false;
     let ackGraceUntil = 0;
 
+    // Physical speaker-bass vibration engine (works on iOS Safari + Android)
+    let alertAudioCtx = null;
+
+    function unlockAlertAudio() {
+      try {
+        if (!alertAudioCtx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) alertAudioCtx = new AudioCtx();
+        }
+        if (alertAudioCtx && alertAudioCtx.state === "suspended") {
+          alertAudioCtx.resume();
+        }
+      } catch (_) {}
+    }
+
+    function playHeavyBassVibration() {
+      try {
+        unlockAlertAudio();
+        if (!alertAudioCtx) return;
+
+        const now = alertAudioCtx.currentTime;
+        // 4 heavy pulses: 0.42s ON, 0.16s OFF
+        const pulseStarts = [0, 0.58, 1.16, 1.74];
+        const pulseDurations = [0.42, 0.42, 0.42, 0.65];
+
+        // Master compressor to maximize speaker excursion without clipping
+        const compressor = alertAudioCtx.createDynamicsCompressor();
+        compressor.threshold.setValueAtTime(-6, now);
+        compressor.knee.setValueAtTime(0, now);
+        compressor.ratio.setValueAtTime(12, now);
+        compressor.attack.setValueAtTime(0.002, now);
+        compressor.release.setValueAtTime(0.1, now);
+        compressor.connect(alertAudioCtx.destination);
+
+        pulseStarts.forEach((offset, idx) => {
+          const start = now + offset;
+          const dur = pulseDurations[idx];
+
+          // 82 Hz triangle wave: hits iPhone speaker chassis resonance
+          const subOsc = alertAudioCtx.createOscillator();
+          subOsc.type = "triangle";
+          subOsc.frequency.setValueAtTime(82, start);
+
+          // 164 Hz sine octave: doubles acoustic air movement
+          const punchOsc = alertAudioCtx.createOscillator();
+          punchOsc.type = "sine";
+          punchOsc.frequency.setValueAtTime(164, start);
+
+          const gain = alertAudioCtx.createGain();
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.exponentialRampToValueAtTime(1.0, start + 0.02);
+          gain.gain.setValueAtTime(1.0, start + dur - 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+
+          subOsc.connect(gain);
+          punchOsc.connect(gain);
+          gain.connect(compressor);
+
+          subOsc.start(start);
+          punchOsc.start(start);
+          subOsc.stop(start + dur + 0.02);
+          punchOsc.stop(start + dur + 0.02);
+        });
+      } catch (err) {
+        console.error("Bass vibration error:", err);
+      }
+    }
+
     function formatElapsed(ms) {
       const totalSec = Math.max(0, Math.floor(ms / 1000));
       const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
@@ -685,6 +753,7 @@
 
     function switchTab(tab) {
       activeTab = tab;
+      unlockAlertAudio();
       document.getElementById("tabSpeaker").classList.toggle("active", tab === "speaker");
       document.getElementById("tabParent").classList.toggle("active", tab === "parent");
       document.getElementById("panel-speaker").classList.toggle("active", tab === "speaker");
@@ -807,12 +876,16 @@
       void document.body.offsetWidth;
       document.body.classList.add("flashing");
 
+      // Native haptic vibration on Android
       if ("vibrate" in navigator) {
-        navigator.vibrate([400, 200, 400, 200, 600]);
+        navigator.vibrate([450, 150, 450, 150, 450, 150, 650]);
       }
 
+      // Physical speaker-bass vibration on iPhone & Android
+      playHeavyBassVibration();
+
       if (isDemoTest) {
-        addParentAlert("Test Visual Alert", "Full-screen flash & vibration check for deaf/hard-of-hearing accessibility.");
+        addParentAlert("Test Visual & Bass Vibration", "Screen flash + 4 heavy sub-bass speaker pulses for deaf/hard-of-hearing accessibility.");
       }
     }
 
@@ -938,6 +1011,7 @@
     }
 
     async function connectParentStream() {
+      unlockAlertAudio();
       shouldStayConnected = true;
       if (parentConnected) return;
       parentConnected = true;

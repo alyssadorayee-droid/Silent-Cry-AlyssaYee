@@ -21,7 +21,7 @@
       --danger: #b91c1c;
     }
 
-- {
+    * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
@@ -528,7 +528,7 @@
   <script>
     let CRY_THRESHOLD = 0.55;
     const MIN_TRIGGER_VOLUME = 2;
-    const ALERT_COOLDOWN_MS = 15000;
+    const ALERT_COOLDOWN_MS = 18000;
     const ACK_GRACE_MS = 60000;
     const WINDOW_SAMPLES = 24000;
 
@@ -661,8 +661,11 @@
     let holdUntil = 0;
     let lastInference = 0;
     let parentConnected = false;
+    let shouldStayConnected = false;
+    let reconnectTimer = null;
     let streamAbortController = null;
     let activeTab = "speaker";
+    let burstTimers = [];
 
     // Session & episode duration tracking
     let monitorStartTime = 0;
@@ -747,31 +750,52 @@
       return boosted;
     }
 
+    function clearAlertBurst() {
+      burstTimers.forEach(id => clearTimeout(id));
+      burstTimers = [];
+    }
+
+    async function postSingleNtfy(title, body, priority, tags) {
+      if (Date.now() < ackGraceUntil) return;
+      try {
+        await fetch(`https://ntfy.sh/${NTFY_TOPIC}`, {
+          method: "POST",
+          headers: {
+            "Title": title,
+            "Priority": priority,
+            "Tags": tags
+          },
+          body
+        });
+      } catch (err) {
+        console.error("ntfy send error:", err);
+      }
+    }
+
     async function sendWatchAlert(vol, durationSec, isEscalation) {
       const now = Date.now();
       if (now < ackGraceUntil) return;
       if (!isEscalation && now - lastSentTime < ALERT_COOLDOWN_MS) return;
 
       lastSentTime = now;
-      const title = isEscalation
+      clearAlertBurst();
+
+      const baseTitle = isEscalation
         ? `Escalated: Crying for ${durationSec}s`
         : `Baby Crying (${vol.loudness} · ${vol.urgency})`;
       const body = isEscalation
         ? `Continuous crying for ${durationSec}s · Volume ${vol.level}% (${vol.loudness})`
         : `Baby Crying · Volume ${vol.level}% (${vol.loudness} — ${vol.urgency})`;
+      const priority = isEscalation ? "max" : vol.priority;
+      const tags = isEscalation ? "rotating_light,baby" : "baby";
 
-      try {
-        await fetch(`https://ntfy.sh/${NTFY_TOPIC}`, {
-          method: "POST",
-          headers: {
-            "Title": title,
-            "Priority": isEscalation ? "max" : vol.priority,
-            "Tags": isEscalation ? "rotating_light,baby" : "baby"
-          },
-          body
-        });
-      } catch (err) {
-        console.error("ntfy send error:", err);
+      // Send 3 notifications in a row (0s, 1.2s, 2.4s) to guarantee delivery
+      for (let i = 1; i <= 3; i++) {
+        const delay = (i - 1) * 1200;
+        const timerId = setTimeout(() => {
+          postSingleNtfy(`${baseTitle} (${i}/3)`, body, priority, tags);
+        }, delay);
+        burstTimers.push(timerId);
       }
     }
 
@@ -791,6 +815,7 @@
 
     function applyAckGraceState(sourceLabel) {
       ackGraceUntil = Date.now() + ACK_GRACE_MS;
+      clearAlertBurst();
       recentDetections = [];
       cryEpisodeStart = 0;
       escalatedSent = false;
@@ -897,6 +922,7 @@
 
     function clearLog() {
       ackGraceUntil = 0;
+      clearAlertBurst();
       document.body.classList.remove("flashing");
       document.getElementById("alertLog").innerHTML = `<div class="desc" id="emptyLog">Waiting for events...</div>`;
       const card = document.getElementById("parentCard");
@@ -908,8 +934,10 @@
     }
 
     async function connectParentStream() {
+      shouldStayConnected = true;
       if (parentConnected) return;
       parentConnected = true;
+      clearTimeout(reconnectTimer);
       streamAbortController = new AbortController();
 
       const btn = document.getElementById("connectParentBtn");
@@ -919,8 +947,9 @@
       document.getElementById("liveDot").classList.add("live");
 
       try {
-        const res = await fetch(`https://ntfy.sh/${NTFY_TOPIC}/json`, {
-          signal: streamAbortController.signal
+        const res = await fetch(`https://ntfy.sh/${NTFY_TOPIC}/json?since=10s`, {
+          signal: streamAbortController.signal,
+          cache: "no-store"
         });
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
@@ -943,15 +972,24 @@
             } catch (_) {}
           }
         }
+        throw new Error("Stream closed");
       } catch (err) {
+        parentConnected = false;
         if (err.name === "AbortError") return;
         console.error("Parent stream error:", err);
-        parentConnected = false;
-        btn.disabled = false;
-        btn.innerText = "Reconnect Alert Feed";
-        document.getElementById("parentBadge").innerText = "Disconnected";
+        document.getElementById("parentBadge").innerText = "Reconnecting...";
+        btn.innerText = "Reconnecting...";
+        reconnectTimer = setTimeout(() => {
+          if (shouldStayConnected) connectParentStream();
+        }, 3000);
       }
     }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && shouldStayConnected && !parentConnected) {
+        connectParentStream();
+      }
+    });
 
     async function startMonitor() {
       const btn = document.getElementById("startBtn");
@@ -977,6 +1015,12 @@
         const step = Math.max(1, Math.round(audioCtx.sampleRate / 16000));
 
         monitorStartTime = Date.now();
+        try {
+          if ("wakeLock" in navigator) {
+            await navigator.wakeLock.request("screen");
+          }
+        } catch (_) {}
+
         btn.style.display = "none";
         document.getElementById("liveDot").classList.add("live");
         setSpeakerCard("", "Listening", "Room is Quiet", "Monitoring ambient audio for baby cries.", "Active");
@@ -1049,7 +1093,7 @@
                 "alert-cry",
                 durationSec >= 30 ? "Escalated" : "Alert Sent",
                 `Baby Crying · ${vol.loudness} (${durationSec}s)`,
-                `${vol.urgency} — sent to ${NTFY_TOPIC} at ${vol.level}% volume.`,
+                `${vol.urgency} — sent 3 alerts to ${NTFY_TOPIC} at ${vol.level}% volume.`,
                 `${pct}% match`
               );
               sendWatchAlert(vol, durationSec, isEscalation);
